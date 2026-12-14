@@ -17,7 +17,7 @@ Con git en vez de ZIP: `git clone https://github.com/urben88/asistente-voz-local
 
 ## El panel
 
-Una sola vista: arriba, la **VRAM** usada y el botón **Liberar VRAM** (descarga los modelos de Ollama y cierra Handy). Debajo, tres filas (**Dictado**, **Asistente IA** y **Lector**) con su estado, el modelo en uso y un interruptor para **encender o apagar** cada parte, más un desplegable con lo instalado. Se abre con `Ctrl + Alt + P` o desde el icono de la bandeja del sistema.
+Una sola vista: arriba, la **VRAM** usada y el botón **Liberar VRAM** (descarga los modelos de Ollama y cierra Handy). Debajo, cuatro filas (**Dictado**, **Asistente IA**, **Lector** y **Traducción**) con su estado, el modelo en uso y un interruptor para **encender o apagar** cada parte, más un desplegable con lo instalado. Se abre con `Ctrl + Alt + P` o desde el icono de la bandeja del sistema. En la fila **Asistente IA** hay además un desplegable **Modo** (ver [Modos del asistente](#modos-del-asistente)); en la de **Traducción**, el botón **Abrir traductor** (ver [Traductor](#traductor)).
 
 ## Requisitos (detalle)
 
@@ -51,7 +51,12 @@ bash scripts/install.sh --metodo appimage            # instalar Handy sin sudo (
 bash scripts/install.sh --metodo deb                 # forzar la instalacion del .deb con apt
 bash scripts/install.sh --no-abrir                   # no ofrecer abrir Handy al terminar
 bash scripts/install.sh --sin-lector                 # no instalar el lector ni el panel (fases 6 y 7)
+bash scripts/install.sh --estado                     # solo informe: que hay instalado (no cambia nada)
+bash scripts/install.sh --accion desinstalar         # instalar | actualizar | reparar | reinstalar | desinstalar (ver «Ya instalado»)
+bash scripts/install.sh --accion actualizar --si --cerrar   # desatendido: sin preguntas, cierra Handy/lector/panel si estan abiertos
 ```
+
+En Linux los flujos de «Ya instalado» (más abajo) funcionan igual con `--accion`, `--si`, `--cerrar`, `--borrar-ajustes`, `--borrar-modelos`, `--quitar-handy` y `--quitar-ollama`.
 
 **Sin GPU NVIDIA no hace falta la IA**: si el instalador no detecta `nvidia-smi`, activa automáticamente el **modo solo dictado** (no descarga ni requiere Ollama). Si quieres el asistente en CPU igualmente, pásale `--modelo qwen3:4b-instruct`.
 
@@ -92,8 +97,8 @@ bash scripts/install.sh --sin-lector                 # no instalar el lector ni 
 | 3. Modelos del asistente | Recomendado: baja el modelo base QAT y crea `asistente-gemma4-e2b` con `config/asistente-gemma4-e2b.Modelfile` (contexto 4096) y pone `OLLAMA_KEEP_ALIVE=-1`. Calidad: descarga `gemma4:e4b` y `qwen3:4b-instruct` |
 | 4. Modelo de dictado | Recomendado: `ggml-large-v3-turbo-q8_0.bin` (~0,9 GB, de Hugging Face). Calidad: `ggml-large-v3-turbo.bin` (~1,5 GB). Va a la carpeta de modelos de Handy con verificación de sha256 y tamaño |
 | 5. Configuración | PC nuevo: copia la config del repo. PC ya configurado: **merge de 4 campos** (modelo de dictado, diccionario, umbral del corrector y buffer) conservando tu micrófono, atajos y prompts. Con la opción recomendada pone `selected_model` a `ggml-large-v3-turbo-q8_0` y el modelo del asistente a `asistente-gemma4-e2b` |
-| 6. Lector de voz | Instala `uv` y un entorno Python 3.12, copia el lector, descarga los modelos Supertonic 3 (~400 MB) y Kokoro (sha256 y tamaño), crea el autoarranque y lo arranca. Se salta con `-SinLector` (junto con la 7) |
-| 7. Panel de voz | Instala `piper-tts` y `pystray` en el entorno del lector, copia el panel, descarga la voz `es_ES-davefx-medium` (~63 MB) si falta, crea el autoarranque `Panel de voz.lnk`, **borra el del lector** y arranca el panel. Se salta con `-SinLector` |
+| 6. Lector de voz | Instala `uv` y un entorno Python 3.12, copia el lector, instala los modelos de spaCy del traductor (~25 MB cada uno), descarga los modelos Supertonic 3 (~400 MB) y Kokoro (sha256 y tamaño) y el modelo de traducción NLLB 600M (~630 MB), crea el autoarranque y lo arranca. Se salta con `-SinLector` (junto con la 7) |
+| 7. Panel de voz | Instala `piper-tts` y `pystray` en el entorno del lector, copia el panel, descarga la voz `es_ES-davefx-medium` (~63 MB) si falta, crea el autoarranque `Panel de voz.lnk` y el lanzador del menú Inicio (Linux: menú de aplicaciones), **borra el del lector** y arranca el panel. Se salta con `-SinLector` |
 
 **La opción por defecto es la recomendada (ligera)**; la de calidad usa `gemma4:e4b`. Con la de calidad, en PCs sin GPU NVIDIA suficiente (menos de 8 GB de VRAM) el instalador usa y deja configurado automáticamente `qwen3:4b-instruct`.
 
@@ -121,7 +126,39 @@ powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -NoAbrir
 powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -SinLector
 ```
 
-`Instalar.cmd` acepta los mismos argumentos: `Instalar.cmd -Simular`.
+`Instalar.cmd` acepta los mismos argumentos: `Instalar.cmd -Simular`. Con `-Estado` (solo informe) tampoco pide permisos de administrador.
+
+```powershell
+# solo informe: que hay instalado (Handy, Ollama, lector, panel, voz, ajustes, programas abiertos)
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Estado
+
+# elegir la accion sin menu: instalar | actualizar | reparar | reinstalar | desinstalar
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Accion actualizar
+
+# desatendido: sin preguntas (cada una usa su valor por defecto); -Cerrar permite cerrar programas abiertos
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Accion actualizar -Si -Cerrar
+
+# desinstalar lo del proyecto; extras opcionales (por defecto no se toca nada de esto)
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Accion desinstalar -BorrarAjustes -BorrarModelos -QuitarHandy -QuitarOllama
+```
+
+### Ya instalado: actualizar, reparar, reinstalar, desinstalar
+
+Al arrancar, el instalador **muestra el estado** (Handy y versión, Ollama y modelos, entorno Python, lanzador `asistente-modo`, modelo del lector con sha256, panel, voz Piper, autoarranque, ajustes guardados y qué programas están abiertos). Si ya hay una instalación pregunta (sin teclado o en 20 s elige **1**):
+
+| Opción | Qué hace | Qué conserva |
+|---|---|---|
+| **1 Actualizar** (por defecto) | Copia el código nuevo, baja solo lo que falte y, si Handy es antiguo, ofrece actualizarlo. `modos.json` y los prompts se reemplazan; si el instalado difería, deja una copia `.bak` | `lector.json`, `estado.json`, `panel.json`, micrófono y atajos de Handy |
+| **2 Reparar** | Lista lo que falta o está roto (sha256 del modelo del lector, modelo del asistente en Ollama, modelo de dictado, entorno, lanzador, voz, autoarranque, Handy, Ollama) y rehace solo eso. Si todo está bien, no hace nada | Todo |
+| **3 Reinstalar limpio** | Guarda los ajustes en `asistente-voz-local/backup-<fecha>/`, borra lector y panel (con sus autoarranques), instala de cero y restaura los ajustes. Los modelos del lector (~1,1 GB) se descargan otra vez | Ajustes, Handy, Ollama y sus modelos |
+| **4 Desinstalar** | Borra lector, panel, entorno Python, modelos del lector y autoarranques. Pregunta aparte (defecto «no») si quieres borrar también los ajustes, los modelos de Ollama, Handy u Ollama | `lector.json` y el resto de ajustes, Handy, Ollama |
+| **5 Salir** | No cambia nada | Todo |
+
+- **Programas abiertos**: si Handy, el lector o el panel están abiertos, pregunta «¿Lo cierro? [S/n]» (cierre amable, espera 5 s y fuerza si hace falta). Al terminar, o si el instalador se detiene antes (por ejemplo porque no dejas cerrar otro programa), reabre lo que cerró él (Handy, lector, panel); `-NoAbrir` solo evita la oferta de abrir Handy. Con `-Si` solo cierra si pasas `-Cerrar`. Ollama solo se para si pides desinstalarlo.
+- **Preguntas**: una sola función (`Preguntar` / `preguntar`) con 20 s de espera y valor por defecto. Las destructivas (borrar, reinstalar, desinstalar) **no tienen tiempo límite y su defecto es «no»**. Con `-Si`/`--si` o sin teclado se usa el defecto, y lo destructivo solo se hace si pasas `-Accion` (`--accion`) explícita.
+- **Casos**: falta una pieza → «Falta X. ¿Lo instalo?»; sin red → reintentar / seguir con lo local / salir; sin GPU suficiente y «calidad» elegida a mano → propone la opción ligera; poco espacio → pregunta (defecto «no»); fallo a mitad → «¿Reintento solo lo que ha fallado?».
+- **Borrado seguro**: solo se borran rutas dentro de `%LOCALAPPDATA%\asistente-voz-local` (Linux `~/.local/share/asistente-voz-local`) y los dos accesos de autoarranque del proyecto; nunca con la ruta vacía, fuera de esa carpeta ni a través de enlaces (junction o symlink, también si es una carpeta que cuelga de uno). Si la copia de seguridad de los ajustes falla, reinstalar se detiene sin borrar nada.
+- **Probar sin riesgo**: `-Simular` / `--simular` no cambia nada. Las pruebas automáticas usan una raíz falsa y no tocan tu instalación: `powershell -File .\scripts\pruebas-instalador.ps1` y `bash scripts/pruebas-instalador.sh`.
 
 - **Espacio extra** del lector y el panel: ~0,4 GB (modelo Supertonic, la voz por defecto) + ~0,2 GB (modelo Kokoro) + ~0,7 GB (entorno Python) + 63 MB por cada voz Piper que descargues. Los motores de alta calidad (Chatterbox, XTTS) añaden ~5 GB y solo se instalan si los quieres.
 
@@ -143,6 +180,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -SinLector
 - **Sin conexión**: el instalador avisa y sigue; la configuración se aplica igual y el modelo de dictado se puede recuperar repitiendo el instalador.
 - **"Handy está abierto"**: ciérralo desde la bandeja del sistema (clic derecho → *Salir*) y repite. Handy reescribe su configuración al salir, por eso se exige cerrarlo.
 - **El antivirus bloquea** la descarga o la instalación: permite la carpeta del repo (o `powershell`/`curl`) y repite.
+- **Cerré el panel desde la bandeja**: vuelve a abrirlo buscando **Panel de voz** en el menú Inicio (Linux: menú de aplicaciones).
 - **El panel no abre**: mira `%LOCALAPPDATA%\asistente-voz-local\panel.log`. Si ya había uno abierto, el segundo sale solo: usa el icono de la bandeja.
 - **`Ctrl+Alt+P` no responde**: otra app tiene ese atajo; el panel sigue funcionando desde la bandeja (clic izquierdo). Cambia `atajo` en `%LOCALAPPDATA%\asistente-voz-local\panel.json` y reinicia el panel.
 - **«No hay voces instaladas: usa Instalar voces…»**: abre **Instalar voces…** en el panel y descarga una del idioma elegido.
@@ -150,7 +188,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -SinLector
 - **La GPU va cargada**: el panel solo informa; si Handy u Ollama no los estás usando, ciérralos o descarga su modelo desde sus propias apps. El lector nunca usa GPU.
 - **Nada se rompe por repetir**: los scripts comprueban cada paso antes de actuar.
 
-## Los cuatro atajos (detalle)
+## Los atajos (detalle)
 
 | Atajo | Qué hace |
 |---|---|
@@ -158,8 +196,11 @@ powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -SinLector
 | `Ctrl + Shift + Espacio` | **Resumen / asistente IA local**: dictas y, al parar, Ollama procesa el texto con el prompt activo (por defecto, resumen). Si es información → resumen; si es una petición ("escríbeme un correo formal sobre...", "explícame X", "hazme una lista de...") → la ejecuta y pega el resultado. |
 | `Ctrl + Alt + R` | **Lector de voz**: lee en voz alta **el texto que tengas seleccionado** en la ventana con el foco; si no hay nada seleccionado, el portapapeles. Otra pulsación lo para. Limpia lo que no se debe oír: bloques de código, tablas largas, URLs, HTML, emojis, iconos, flechas y restos de Markdown. Lee con pausas naturales (coma, dos puntos y punto) y convive con el dictado: puedes dictar y leer a la vez. |
 | `Ctrl + Alt + P` | **Panel de voz**: abre/cierra el panel (encender/apagar lector, idioma, motor, voz). La X lo deja en la bandeja del sistema. |
+| `Ctrl + Alt + T` | **Traductor**: abre la pestaña del traductor con lo que tengas **seleccionado** ya traducido (sin selección, el portapapeles). Ver [Traductor](#traductor). |
 
 `Esc` cancela una grabación en curso.
+
+Con un **modo de voz** activo (por ejemplo «Explicar código», desplegable **Modo** del panel), los dos atajos de dictado dejan de pegar: la respuesta se lee en voz alta. Con **Libre** todo funciona como arriba. Ver [Modos del asistente](#modos-del-asistente).
 
 **El texto generado (dictado o asistente) queda siempre copiado en el portapapeles**, además de pegarse donde tengas el cursor (`Ctrl+V` para reutilizarlo).
 
@@ -169,7 +210,7 @@ El **panel de voz** es el centro de control del lector: encendido, idioma, motor
 
 Los atajos **conviven**: `Ctrl + Alt + Espacio` dicta y `Ctrl + Alt + R` lee cuando quieras, sin cambiar nada ni apagar nada. El lector trabaja en CPU y Handy/Ollama en GPU, así que no compiten.
 
-El panel es **una sola vista** con tres filas (**Dictado**, **Asistente IA** y **Lector**): estado, modelo en uso, interruptor encender/apagar y un desplegable con lo instalado. Arriba, la VRAM usada y **Liberar VRAM**. Handy se configura en **Handy → Ajustes**.
+El panel es **una sola vista** con cuatro filas (**Dictado**, **Asistente IA**, **Lector** y **Traducción**): estado, modelo en uso, interruptor encender/apagar y un desplegable con lo instalado. Arriba, la VRAM usada y **Liberar VRAM**. Handy se configura en **Handy → Ajustes**.
 
 **Reparto de memoria** (opción recomendada): la GPU (~3,3 GB) la usan Whisper q8_0 + Gemma 4 E2B (contexto 4096, `OLLAMA_KEEP_ALIVE=-1`, siempre cargados) + el sistema; la voz del lector (Supertonic) va en la RAM y no gasta VRAM.
 
@@ -190,6 +231,7 @@ Detalle del lector:
 - **Bajo el motor** hay una línea que dice dónde corre (CPU o GPU), cuánto gasta y para qué sirve. **«?» en cada apartado**: explicación más larga (también al pasar el ratón por encima).
 - **★ en el motor recomendado**: Supertonic, con o sin GPU (spec 18). La voz recomendada de cada motor/idioma también lleva ★ en el desplegable.
 - **Fila «Asistente IA»**: **selector de modelo** (todos los de Ollama, con ★ en los recomendados y aviso en los grandes). Al elegir uno, el panel cierra Handy, cambia el modelo y lo reabre (unos segundos); el prompt se sigue configurando en Handy.
+- **Desplegable «Modo»** (fila «Asistente IA»): elige cómo se comporta el asistente. **Libre** es el de siempre; **Explicar código** lee la respuesta en voz alta (sección siguiente). Los modos salen de `config/modos.json`.
 
 **Cómo lee el Markdown**: las **tablas** se anuncian («Tabla de 3 columnas: Pieza, Estado, Notas. 6 filas.») y cada fila se lee con el nombre de su columna («Pieza: Handy; Estado: OK; Notas: Whisper Turbo.»); la columna de índice (`#`, `N`) no se lee y las tablas de más de 10 filas se resumen. Las **casillas** se leen «Hecho: …» / «Pendiente: …», las **citas** empiezan por «Cita: …» y las listas y títulos van como frases, sin leer guiones ni números.
 
@@ -204,7 +246,67 @@ Ficheros del panel:
 
 - `panel/`: programa del panel (ventana, bandeja, estado, control del proceso del lector, catálogo de voces e icono).
 - `config/panel.json`: atajo y rutas de Handy/Ollama. El instalador lo copia a `%LOCALAPPDATA%\asistente-voz-local\panel.json`, que es el que se usa.
-- `%LOCALAPPDATA%\asistente-voz-local\`: `estado.json` (lector encendido o apagado), `lector-vivo.json` (latido del lector) y `panel.log`. La config del lector que edita el panel es `lector\lector.json`. En Linux, `~/.local/share/asistente-voz-local/`.
+- `%LOCALAPPDATA%\asistente-voz-local\`: `estado.json` (lector encendido o apagado, modo del asistente y los ajustes de Handy de antes), `lector-vivo.json` (latido del lector), `lector-peticion.json` (respuesta que el lector debe leer), `modo-asistente.log` y `panel.log`. La config del lector que edita el panel es `lector\lector.json`. En Linux, `~/.local/share/asistente-voz-local/`.
+
+## Modos del asistente
+
+El desplegable **Modo** de la fila «Asistente IA» elige qué hace el dictado. De momento hay dos (spec 22):
+
+| Modo | Qué hace |
+|---|---|
+| **Libre** | El de siempre: Handy transcribe, la IA procesa si usas `Ctrl + Shift + Espacio` y el resultado se **pega** y queda en el portapapeles. No se cambia nada en Handy. |
+| **Explicar código** | Copias un trozo de código, dictas tu duda («no entiendo este `return`») y la IA te responde como un profesor: breve, sencillo y centrado en lo que preguntaste. La respuesta **se lee en voz alta y no se pega**; queda en el portapapeles. |
+
+Cómo funciona «Explicar código»:
+
+1. Al elegirlo, el panel cierra Handy, cambia **cuatro ajustes** (`paste_method` a script externo, `external_script_path` al lanzador `asistente-modo`, `clipboard_handling` a no tocar el portapapeles y el prompt activo al de limpieza de transcripciones) y reabre Handy. Antes guarda los valores anteriores en `estado.json` (`handy_previo`); al volver a **Libre** los restaura tal cual. Si algo falla, Handy se queda como estaba y el panel lo dice. El panel deja `settings_store.json.bak-panel` con Handy tal como estaba justo antes del último cambio (se reescribe en cada cambio, también al volver a Libre).
+2. Al dictar, Handy llama a `…\lector\.venv\Scripts\asistente-modo.exe "<tu duda>"` (en Linux, `.venv/bin/asistente-modo`). El lanzador arranca un proceso aparte y vuelve al instante: Handy no espera a la IA.
+3. Ese proceso (`lector/modo_asistente.py`) junta el **código del portapapeles** y la **duda dictada** con el prompt del modo (`prompts/explicar-codigo.md`), se lo pasa al modelo de Ollama que Handy usa para el asistente, deja la respuesta en el portapapeles y le pide al lector que la diga por su camino de siempre (mismo filtro y pronunciación). La petición viaja por el fichero `lector-peticion.json`, que el lector consume y borra.
+4. Si haces otra pregunta sin copiar nada nuevo, usa el código de antes (el portapapeles ya contiene la respuesta).
+
+**Importante**: mientras un modo de voz esté activo, **todo dictado** (con cualquiera de los dos atajos) se trata como pregunta de ese modo, porque Handy entrega el texto igual en los dos. Para volver a dictar y pegar con normalidad, elige **Libre**. El panel avisa si Handy no coincide con el modo guardado (por ejemplo, si se reinstala Handy) y volver a elegir el modo lo repara.
+
+**Avisos** (nunca falla en silencio; salen en la píldora del lector o, si está apagado, en un aviso flotante):
+
+| Situación | Aviso |
+|---|---|
+| Portapapeles vacío | «Copia primero el código» |
+| Ollama apagado, modelo ausente o error | el motivo («Ollama no responde: ¿está abierto?», «Ollama no tiene el modelo …») |
+| Lector apagado | «Lector apagado: la respuesta está en el portapapeles» |
+
+**Añadir un modo propio**: crea `prompts/<nombre>.md` (usa `{codigo}` y `{pregunta}` donde quieras el código copiado y la duda dictada) y añade una entrada a `config/modos.json`, sin tocar código:
+
+```json
+{ "id": "resumir", "nombre": "Resumir", "entrada": "portapapeles", "salida": "voz",
+  "prompt": "prompts/resumir.md", "descripcion": "Resume lo que has copiado." }
+```
+
+`entrada`: `ninguna` o `portapapeles`. `salida`: `pegar` (como Libre) o `voz`. El instalador copia el catálogo y los prompts a `%LOCALAPPDATA%\asistente-voz-local\config` y `\prompts` (en Linux, `~/.local/share/asistente-voz-local/`) y los **reemplaza** en cada ejecución: la fuente es el repo. Las entradas mal formadas se ignoran y se anotan en el log.
+
+El lanzador lo genera `lector/pyproject.toml` (`[project.gui-scripts]`), que el instalador instala en el entorno del lector con `uv pip install -e`. Para comprobar a mano que recibe bien un argumento: `python lector\pruebas_modos.py --exe …\asistente-modo.exe`.
+
+## Traductor
+
+Una ventana pequeña para leer en otro idioma: escribís o seleccionáis una frase en inglés o en español, la traduce y te explica cómo está construida. Se abre con `Ctrl + Alt + T` (con el texto seleccionado ya traducido) o con el botón **Abrir traductor** de la fila **Traducción** del panel.
+
+| Pieza | Herramienta | Qué te da | Coste |
+|---|---|---|---|
+| Traducción | NLLB-200 distilled en CTranslate2 int8 | La frase en el otro idioma (EN ↔ ES) | ~630 MB en disco, ~600 MB de RAM, CPU |
+| Gramática | spaCy `en_core_web_sm` + `es_core_news_sm` | Palabra por palabra: lema, categoría, tiempo, modo, persona, número, función y tipo de adverbio | ~25 MB por idioma, milisegundos |
+| Explicación | El modelo de Ollama que ya usa el asistente | Qué quiere decir la frase, registro y por qué ese tiempo verbal | 0 extra: no se instala otro modelo |
+
+Corre en **CPU**: no gasta VRAM y no compite con Whisper ni con el asistente. La traducción y la gramática salen al momento; la explicación llega después, en su propio hilo, y se guarda en caché: repetir la misma frase no vuelve a preguntar a Ollama. Si Ollama no responde, el bloque lo dice y el resto sigue funcionando.
+
+En la frase analizada **cada palabra es clickeable**: al tocarla sale su ficha (categoría, morfología, función en la oración) y su traducción como glosa de diccionario. La palabra suelta no ve la frase: el sentido real en esa oración lo dan la traducción de arriba y la explicación. Y si **arrastrás el mouse sobre varias palabras**, se traduce el grupo como una unidad (por ejemplo `turn off` o `cats and dogs`) y te explica qué significa la combinación dentro de la frase: si es un modismo, un phrasal verb o solo la suma de las palabras. Esa explicación se agrega debajo de la de la frase, sin borrarla. `Intro` traduce, `Mayús + Intro` hace renglón nuevo, `Ctrl + Intro` lee la traducción con la voz del lector, `Esc` cierra y el botón `⇄` invierte la dirección.
+
+| Modelo | Ocupa | Cuándo |
+|---|---|---|
+| **NLLB 200 · 600M** (ligero) | ~630 MB | Por defecto; lo baja el instalador |
+| **NLLB 200 · 1.3B** (calidad) | ~1,4 GB | Más fino en matices y el doble de lento; se baja desde el panel al elegirlo |
+
+Sin modelo instalado la pestaña lo dice y ofrece descargarlo con progreso. El texto largo se traduce por frases y por párrafos.
+
+> **Licencia**: NLLB-200 se distribuye con **CC-BY-NC-4.0**: **uso personal sí, comercial no**.
 
 ## Componentes (todo local)
 
@@ -217,6 +319,8 @@ Ficheros del panel:
 | [Chatterbox](https://github.com/resemble-ai/chatterbox) | Motor de voz alternativo, máxima naturalidad (GPU, opcional) | Chatterbox Multilingual (500 M) |
 | [XTTS-v2](https://github.com/idiap/coqui-ai-TTS) | Motor de voz alternativo, 58 voces y 17 idiomas (GPU, opcional) | XTTS-v2 |
 | [Kokoro](https://github.com/thewh1teagle/kokoro-onnx) | Motor alternativo del lector (se elige en el panel) | Kokoro-82M fp16 (`kokoro-v1.0.fp16.onnx`) |
+| NLLB-200 (CTranslate2) | Traducción EN ↔ ES en la pestaña del traductor (CPU) | NLLB 200 distilled 600M int8 (~630 MB) o 1.3B int8 (~1,4 GB) |
+| [spaCy](https://spacy.io) | Análisis gramatical de la frase en el traductor (CPU) | `en_core_web_sm` + `es_core_news_sm` (~25 MB cada uno) |
 
 ## Ejemplos de uso con `Ctrl + Shift + Espacio`
 
@@ -305,19 +409,24 @@ asistente-voz-local/
 ├── config/asistente-gemma4-e2b.Modelfile  # modelo recomendado del asistente (ollama create)
 ├── config/lector.json           # configuración del lector (atajo, idioma, motor y voz)
 ├── config/panel.json            # configuración del panel (atajo y rutas de Handy/Ollama)
-├── lector/                      # lector de voz (Supertonic/Piper/Kokoro): lector.py, motor.py, leer_md.py, pildora.py; voces/piper/
+├── config/modos.json            # catálogo de modos del asistente (Libre, Explicar código…)
+├── lector/                      # lector de voz (Supertonic/Piper/Kokoro): lector.py, motor.py, leer_md.py, pildora.py; voces/piper/; modos.py, modo_asistente.py, portapapeles.py, pyproject.toml, pruebas_modos.py
+│                                # traductor: traductor.py (NLLB), analisis.py (spaCy), explicar.py (Ollama), pruebas_traductor.py
 ├── panel/                       # panel de voz: panel.py, estado.py, control.py, voces.py, icono.py
 ├── docs/specs/                  # especificaciones de los cambios
 ├── prompts/                     # textos de los prompts (referencia/edición)
 │   ├── asistente.md
 │   ├── correo-formal.md
+│   ├── explicar-codigo.md       # prompt del modo «Explicar código»
 │   └── texto-coloquial.md
 └── scripts/
-    ├── install.ps1              # Windows: instalador (PC nuevo); -Simular/-Modelos/-AsistenteModelo/-NoAbrir/-SinLector
+    ├── install.ps1              # Windows: instalador; -Simular/-Estado/-Accion/-Si/-Cerrar/-Modelos/-AsistenteModelo/-NoAbrir/-SinLector
+    ├── flujos.ps1               # Windows: estado, preguntas, cierre de programas, reinstalar y desinstalar (funciones)
+    ├── pruebas-instalador.ps1   # Windows: pruebas de los flujos con raíz falsa (+ pruebas-instalador.sh en Linux)
     ├── settings-merge.ps1       # Windows: merge de config compartido (funciones)
     ├── patch-config.ps1         # Windows: PC ya configurado: solo modelo/diccionario/umbral/buffer
     ├── apply-config.ps1         # Windows: reemplaza toda la configuración de Handy
-    ├── install.sh               # Linux: instalador (PC nuevo); --simular/--modelos/--modelo/--solo-dictado/--no-abrir/--metodo/--sin-lector
+    ├── install.sh               # Linux: instalador; --simular/--estado/--accion/--si/--cerrar/--modelos/--modelo/--solo-dictado/--no-abrir/--metodo/--sin-lector
     ├── comun.sh                 # Linux: funciones y constantes compartidas
     ├── handy-config.py          # Linux: merge de config (equivalente a settings-merge.ps1)
     ├── patch-config.sh          # Linux: PC ya configurado: solo modelo/diccionario/buffer

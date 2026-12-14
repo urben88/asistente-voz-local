@@ -138,7 +138,7 @@ Python vs. JavaScript.
 │ ├── lector/
 │ └── panel/
 $ python lector/pruebas_filtro.py
-PS C:\Users\tirol> npm install
+PS C:\Users\usuario> npm install
 
 He revisado el repositorio y he encontrado tres cosas:
 

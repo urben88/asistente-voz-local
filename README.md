@@ -18,7 +18,9 @@ Recreación del uso real, con sonido y subtítulos. ¿No se reproduce? [Abre el 
    - **Linux**: en una terminal dentro de la carpeta, `./Instalar.sh`.
 3. **Elige modelos**: pulsa **Intro** para el recomendado (ligero, ~4 GB). La opción 2 es más pesada y precisa (~11 GB).
 
-Listo: el panel y el lector arrancan solos con tu sesión. Si algo falla, vuelve a ejecutarlo; no repite lo ya hecho.
+El instalador baja también el modelo de traducción (~630 MB) y los de gramática (~25 MB cada uno).
+
+Listo: el panel y el lector arrancan solos con tu sesión. Si algo falla, vuelve a ejecutarlo; no repite lo ya hecho. Si ya estaba instalado, el instalador te deja **actualizar, reparar, reinstalar o desinstalar** (y te pregunta antes de cerrar nada); `Instalar.cmd -Estado` solo muestra lo que hay.
 
 ## Atajos
 
@@ -28,8 +30,11 @@ Listo: el panel y el lector arrancan solos con tu sesión. Si algo falla, vuelve
 | `Ctrl + Shift + Espacio` | **Pedir a la IA**: «resume esto», «escribe un correo…». |
 | `Ctrl + Alt + R` | **Leer en voz alta** lo seleccionado. Otra vez, para. |
 | `Ctrl + Alt + P` | **Panel**: encender o apagar cada parte y liberar la GPU. |
+| `Ctrl + Alt + T` | **Traducir** lo seleccionado (inglés ↔ español) y explicar la frase. |
 
 `Esc` cancela. El resultado queda también en el portapapeles.
+
+En el panel, el desplegable **Modo** de «Asistente IA» incluye «Explicar código»: copias código, dictas tu duda y la IA te la explica en voz alta ([detalle](docs/detalle.md#modos-del-asistente)).
 
 ## Requisitos
 
