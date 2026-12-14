@@ -46,4 +46,4 @@ if ! python3 "$SCRIPT_DIR/handy-config.py" merge --repo "$SRC_CFG" --live "$CFG"
     exit 1
 fi
 
-printf '\n%sListo. Abre Handy y comprueba en Ajustes que el modelo es Cohere Transcribe.%s\n' "$C_VERDE" "$C_RESET"
+printf '\n%sListo. Abre Handy y comprueba en Ajustes que el modelo de dictado es Whisper large-v3-turbo.%s\n' "$C_VERDE" "$C_RESET"

@@ -4,7 +4,7 @@ title Asistente de voz local - Instalador
 
 rem Instalador en 1 clic - Asistente de voz local (Handy + Ollama)
 rem Doble clic para instalar todo. Windows pedira permisos de administrador (UAC).
-rem Opciones extra: pasa los mismos argumentos que install.ps1 (-Simular, -AsistenteModelo, -NoAbrir, -SinLector).
+rem Opciones extra: pasa los mismos argumentos que install.ps1 (-Simular, -Estado, -Accion, -Si, -Cerrar, -AsistenteModelo, -NoAbrir, -SinLector).
 
 set "PS1=%~dp0scripts\install.ps1"
 
@@ -15,9 +15,11 @@ if not exist "%PS1%" (
     exit /b 1
 )
 
-rem -Simular no necesita permisos: no instala, no descarga y no toca nada
+rem -Simular y -Estado no necesitan permisos: no instalan, no descargan y no tocan nada
 set "SIMULA="
 echo %* | find /i "-Simular" >nul 2>&1
+if not errorlevel 1 set "SIMULA=1"
+echo %* | find /i "-Estado" >nul 2>&1
 if not errorlevel 1 set "SIMULA=1"
 
 if defined SIMULA goto instalar

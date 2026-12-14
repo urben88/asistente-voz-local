@@ -3,3 +3,6 @@
 *.part
 __pycache__/
 *.pyc
+.atl/
+*.wav
+*.egg-info/

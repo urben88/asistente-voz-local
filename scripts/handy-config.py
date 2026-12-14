@@ -45,7 +45,7 @@ def escribir_json(path, data):
         fh.write("\n")
 
 
-def merge(repo_path, live_path, assistant_model="", full_copy=False, solo_dictado=False):
+def merge(repo_path, live_path, assistant_model="", full_copy=False, solo_dictado=False, dictation_model=""):
     src = leer_json(repo_path)
     res = {
         "ok": False,
@@ -79,7 +79,7 @@ def merge(repo_path, live_path, assistant_model="", full_copy=False, solo_dictad
 
     dest_settings = dest.setdefault("settings", {})
 
-    esperado_modelo = src_settings.get("selected_model")
+    esperado_modelo = dictation_model or src_settings.get("selected_model")
     esperado_palabras = len(src_settings.get("custom_words") or [])
     esperado_buffer = src_settings.get("extra_recording_buffer_ms")
 
@@ -183,6 +183,7 @@ def main():
     p_merge.add_argument("--assistant-model", default="")
     p_merge.add_argument("--full-copy", action="store_true")
     p_merge.add_argument("--solo-dictado", action="store_true")
+    p_merge.add_argument("--dictation-model", default="", help="id del modelo de dictado (pisa selected_model del repo)")
 
     p_show = sub.add_parser("show", help="muestra un resumen del settings real")
     p_show.add_argument("--live", required=True)
@@ -192,7 +193,7 @@ def main():
     if args.cmd == "show":
         return resumen(args.live)
 
-    res = merge(args.repo, args.live, args.assistant_model, args.full_copy, args.solo_dictado)
+    res = merge(args.repo, args.live, args.assistant_model, args.full_copy, args.solo_dictado, args.dictation_model)
     if res["error"]:
         print("ERROR: %s" % res["error"], file=sys.stderr)
     return 0 if res["ok"] else 1

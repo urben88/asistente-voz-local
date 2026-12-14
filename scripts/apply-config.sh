@@ -24,8 +24,9 @@ if [ ! -f "$REPO_CONFIG" ]; then
     exit 1
 fi
 
-# --- Modelo de dictado (Cohere Transcribe 2B) en el cache de Hugging Face que lee Handy ---
-descargar_modelo_dictado || true
+# --- Modelo de dictado (Whisper large-v3-turbo) en la carpeta de modelos de Handy ---
+elegir_dictado calidad
+descargar_dictado || true
 
 # --- Configuracion de Handy ---
 # Handy debe estar cerrado: si esta abierto, al salir reescribe el fichero y perderia el cambio

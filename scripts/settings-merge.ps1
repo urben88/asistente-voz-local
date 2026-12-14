@@ -21,6 +21,7 @@ function Merge-HandySettings {
         [Parameter(Mandatory = $true)][string]$RepoConfigPath,
         [Parameter(Mandatory = $true)][string]$LiveConfigPath,
         [string]$AsistenteModelo = "",
+        [string]$ModeloDictado = "",
         [switch]$EsCopiaCompleta
     )
 
@@ -63,6 +64,7 @@ function Merge-HandySettings {
 
     # Valores esperados (los del repo) capturados antes de tocar nada
     $esperadoModelo = $srcFull.settings.selected_model
+    if ($ModeloDictado -ne "") { $esperadoModelo = $ModeloDictado }
     $esperadoPalabras = @($srcFull.settings.custom_words).Count
     $esperadoBuffer = $srcFull.settings.extra_recording_buffer_ms
     $esperadoUmbral = $srcFull.settings.word_correction_threshold

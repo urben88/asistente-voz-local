@@ -1,0 +1,2 @@
+# bash falla con CRLF: los .sh se guardan y extraen siempre con LF
+*.sh text eol=lf
