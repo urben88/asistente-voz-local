@@ -5,3 +5,8 @@ pillow==12.0.0
 piper-tts>=1.8,<2
 pystray>=0.19,<1
 num2words>=0.5,<1
+ctranslate2>=4.4,<5
+sentencepiece>=0.2,<1
+spacy>=3.8,<3.9
+# Los modelos de spaCy (en_core_web_sm y es_core_news_sm) NO van en este fichero: los baja el
+# instalador desde github.com/explosion/spacy-models (ver scripts/install.ps1 y install.sh)

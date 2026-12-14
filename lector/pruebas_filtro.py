@@ -53,7 +53,7 @@ print("hola")  # esto no se lee
 ⏺ Bash(python lector.py --probar)
 ⎿ salida del comando
 │ ├── rama
-PS C:\Users\tirol> dir
+PS C:\Users\usuario> dir
 $ echo hola
 
 > Esto es una cita.

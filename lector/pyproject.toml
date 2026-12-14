@@ -1,0 +1,19 @@
+# Solo existe para generar el lanzador «asistente-modo» (spec 22): se instala en el
+# entorno del lector con `uv pip install -e <carpeta del lector>` y crea
+# .venv\Scripts\asistente-modo.exe (Windows) o .venv/bin/asistente-modo (Linux).
+# Handy lo ejecuta con la duda dictada como unico argumento.
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "asistente-voz-modos"
+version = "1.0.0"
+description = "Lanzador de los modos de voz del asistente IA"
+requires-python = ">=3.10"
+
+[project.gui-scripts]
+asistente-modo = "modo_asistente:main"
+
+[tool.setuptools]
+py-modules = ["modo_asistente", "modos", "portapapeles"]

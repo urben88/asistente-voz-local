@@ -46,8 +46,10 @@ import onnxruntime
 import sounddevice as sd
 
 from leer_md import es_markdown, limpiar_texto, md_a_voz
+import modos
 import pronunciar
 from motor import cargar_motor
+from portapapeles import escribir_portapapeles, leer_portapapeles  # noqa: F401
 from pildora import Pildora
 from seleccion import texto_seleccionado
 
@@ -58,8 +60,8 @@ CONFIG_DEFECTO = {
     "atajo": "ctrl+alt+r",
     "idioma": "es",
     "voces": {
-        "es": {"motor": "piper", "voz": "es_ES-davefx-medium"},
-        "en": {"motor": "piper", "voz": "en_US-lessac-high"},
+        "es": {"motor": "supertonic", "voz": "M1"},
+        "en": {"motor": "supertonic", "voz": "M1"},
     },
     "velocidad": 1.0,
     "pausa_ms": 250,
@@ -169,116 +171,7 @@ def leer_estado():
 
 
 
-# --- Portapapeles ---
-
-def leer_portapapeles():
-    if ES_WINDOWS:
-        return _portapapeles_windows()
-    # Linux: Wayland (wl-paste) o X11 (xclip / xsel)
-    for cmd in (["wl-paste", "--no-newline"],
-                ["xclip", "-o", "-selection", "clipboard"],
-                ["xsel", "--clipboard", "--output"]):
-        try:
-            r = subprocess.run(cmd, capture_output=True, timeout=3)
-            if r.returncode == 0:
-                return r.stdout.decode("utf-8", errors="replace")
-        except (FileNotFoundError, subprocess.TimeoutExpired):
-            continue
-    log.warning("No hay xclip, xsel ni wl-paste para leer el portapapeles")
-    return ""
-
-
-def _portapapeles_windows():
-    import ctypes
-    import time
-
-    user32 = ctypes.windll.user32
-    kernel32 = ctypes.windll.kernel32
-    user32.GetClipboardData.restype = ctypes.c_void_p
-    kernel32.GlobalLock.restype = ctypes.c_void_p
-    kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
-    kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
-    CF_UNICODETEXT = 13
-
-    # Otra app puede tener el portapapeles abierto un momento: se reintenta hasta 2 s
-    for _ in range(40):
-        if user32.OpenClipboard(None):
-            break
-        time.sleep(0.05)
-    else:
-        log.warning("Portapapeles ocupado por otra aplicacion")
-        return ""
-    try:
-        h = user32.GetClipboardData(CF_UNICODETEXT)
-        if not h:
-            formatos, f = [], 0
-            while True:
-                f = user32.EnumClipboardFormats(f)
-                if not f:
-                    break
-                formatos.append(f)
-            log.info("El portapapeles no tiene texto (formatos: %s)", formatos)
-            return ""
-        p = kernel32.GlobalLock(h)
-        try:
-            return ctypes.wstring_at(p) if p else ""
-        finally:
-            kernel32.GlobalUnlock(h)
-    finally:
-        user32.CloseClipboard()
-
-
-def escribir_portapapeles(texto):
-    """Deja ``texto`` en el portapapeles (para restaurar lo que había)."""
-    if ES_WINDOWS:
-        return _escribir_portapapeles_windows(texto)
-    for cmd in (["wl-copy"], ["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]):
-        try:
-            r = subprocess.run(cmd, input=texto.encode("utf-8"), capture_output=True, timeout=3)
-            if r.returncode == 0:
-                return True
-        except (FileNotFoundError, subprocess.TimeoutExpired):
-            continue
-    return False
-
-
-def _escribir_portapapeles_windows(texto):
-    import ctypes
-    import time
-
-    user32 = ctypes.windll.user32
-    kernel32 = ctypes.windll.kernel32
-    kernel32.GlobalAlloc.restype = ctypes.c_void_p
-    kernel32.GlobalLock.restype = ctypes.c_void_p
-    kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
-    kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
-    user32.SetClipboardData.restype = ctypes.c_void_p
-    user32.SetClipboardData.argtypes = [ctypes.c_uint, ctypes.c_void_p]
-    CF_UNICODETEXT, GMEM_MOVEABLE = 13, 0x0002
-
-    for _ in range(20):
-        if user32.OpenClipboard(None):
-            break
-        time.sleep(0.05)
-    else:
-        return False
-    try:
-        datos = (texto or "") + "\0"
-        tam = len(datos) * ctypes.sizeof(ctypes.c_wchar)
-        handle = kernel32.GlobalAlloc(GMEM_MOVEABLE, tam)
-        if not handle:
-            return False
-        puntero = kernel32.GlobalLock(handle)
-        if not puntero:
-            return False
-        try:
-            ctypes.memmove(puntero, ctypes.create_unicode_buffer(datos), tam)
-        finally:
-            kernel32.GlobalUnlock(handle)
-        user32.EmptyClipboard()
-        return bool(user32.SetClipboardData(CF_UNICODETEXT, handle))
-    finally:
-        user32.CloseClipboard()
+# --- Portapapeles (movido a portapapeles.py; se reexporta aqui, seleccion.py lo busca en este modulo) ---
 
 
 # --- Texto ---
@@ -357,6 +250,7 @@ class Lector:
         self.error_texto = ""
         self.error_hasta = 0.0
         self._leer_cuando_listo = False
+        self._texto_pendiente = None  # texto de una peticion que llego mientras cargaba la voz
 
     # --- Motor y configuracion ---
 
@@ -389,9 +283,11 @@ class Lector:
             self.cargando_visible = False
             self.estado = "inactivo"
             pendiente = self._leer_cuando_listo
+            texto_pendiente = self._texto_pendiente
             self._leer_cuando_listo = False
+            self._texto_pendiente = None
         if pendiente and self.motor is not None:
-            self.alternar()
+            self.alternar(texto_pendiente)
 
     def _config_cambiada(self):
         ruta = ruta_config()
@@ -458,6 +354,7 @@ class Lector:
             # Se ha pulsado mientras carga la voz: se avisa en la pildora y se lee al terminar
             self.cargando_visible = True
             self._leer_cuando_listo = True
+            self._texto_pendiente = texto
             log.info("La voz se está cargando: se leerá en cuanto esté")
             return
         if not forzar:
@@ -469,9 +366,11 @@ class Lector:
             if self._cargando:
                 self.cargando_visible = True
                 self._leer_cuando_listo = True
+                self._texto_pendiente = texto
                 return
             self.cargando_visible = True
             self._leer_cuando_listo = True
+            self._texto_pendiente = texto
             log.info("Configuración nueva: recargando la voz; se leerá al terminar")
             self._recargar_en_segundo_plano()
             return
@@ -505,6 +404,28 @@ class Lector:
         self.hilo = threading.Thread(target=self._leer, args=(texto, self.parar), daemon=True)
         self.hilo.start()
 
+    # --- Peticiones de otros procesos (spec 22) ---
+
+    def leer_texto(self, texto):
+        """Lee ``texto`` por el camino normal; si ya estaba leyendo, corta y empieza con este."""
+        if self.hilo and self.hilo.is_alive():
+            self.parar.set()
+            self.hilo.join(1.5)
+        self.alternar(texto)
+
+    def atender_peticion(self):
+        """Atiende el fichero de peticion que deja ``modo_asistente.py`` (respuesta o aviso)."""
+        peticion = modos.tomar_peticion(VIVO.parent)
+        if not peticion:
+            return
+        if peticion["tipo"] == "aviso":
+            log.info("Aviso del modo del asistente: %s", peticion["texto"])
+            avisar()
+            self._aviso_visible(peticion["texto"])
+        else:
+            log.info("Peticion de lectura (%d caracteres)", len(peticion["texto"]))
+            self.leer_texto(peticion["texto"])
+
     def _aviso_visible(self, texto="Nada que leer"):
         """Pildora gris 2 s con un mensaje: no habia texto, fallo de voz, etc."""
         self.aviso_texto = texto
@@ -525,8 +446,9 @@ class Lector:
         cola = queue.Queue(maxsize=3)
         self.progreso = time.monotonic()
         idioma = self.cfg.get("idioma") or "es"
-        # Tramos en ingles con la misma voz: solo XTTS sabe cambiar de idioma (spec 17)
-        ingles = getattr(motor, "motor", "") == "xtts" and self.cfg.get("ingles_xtts", True)
+        # Tramos en ingles con la misma voz: solo XTTS y Supertonic saben cambiar de idioma (spec 17, 18)
+        ingles = (getattr(motor, "motor", "") in ("xtts", "supertonic")
+                  and self.cfg.get("ingles_xtts", True))
 
         def producir():
             try:
@@ -762,6 +684,7 @@ def main():
             if lector.comprobar_estado():
                 pildora.cerrar()
                 return
+            lector.atender_peticion()
         except Exception:
             log.exception("Error comprobando el estado del panel")
         pildora.raiz.after(500, vigilar_estado)

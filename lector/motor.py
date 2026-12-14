@@ -1,4 +1,4 @@
-"""Motores de voz del lector: Piper (por defecto) y Kokoro.
+"""Motores de voz del lector: Supertonic, Piper, Kokoro y (GPU, opcionales) XTTS y Chatterbox.
 
 Los imports de piper/kokoro son perezosos (dentro de cada clase) para que el
 lector pueda importarse sin el modelo instalado y para que un fallo de una voz
@@ -201,6 +201,47 @@ class XttsMotor:
         return np.concatenate(trozos)
 
 
+class SupertonicMotor:
+    """Supertonic 3 (CPU, sin VRAM): 31 idiomas, misma voz en todos, ~99M parámetros.
+
+    Modelo y voces en ``<dir_lector>/modelo/supertonic/``. Salida a 44,1 kHz.
+    """
+
+    motor = "supertonic"
+
+    def __init__(self, dir_modelo, voz="M1", idioma="es", velocidad=1.0, pausa_ms=250, pasos=8):
+        from tts_supertonic import Supertonic
+
+        self.voz = voz or "M1"
+        self.idioma = (idioma or "es").lower()
+        self.nombre = f"supertonic:{self.voz}"
+        self.pausa_ms = max(0, int(pausa_ms))
+        # 1,05 es la velocidad por defecto de Supertonic; la del lector (1.0) la multiplica
+        self.velocidad = 1.05 * (float(velocidad) if float(velocidad) > 0 else 1.0)
+        self.pasos = max(1, int(pasos))
+        self._st = Supertonic(dir_modelo, self.voz)
+        self.sr = int(self._st.sr)
+
+    def _generar(self, texto, idioma):
+        audio = self._st.sintetizar(texto, idioma, pasos=self.pasos, velocidad=self.velocidad)
+        return _recortar(_sanear(audio), self.sr)
+
+    def crear(self, frase):
+        audio = self._generar(frase, self.idioma)
+        return np.concatenate([audio, _silencio(_pausa_por_signo(frase, self.pausa_ms), self.sr)])
+
+    def crear_segmentos(self, segmentos):
+        """[(texto, idioma)] -> audio con la misma voz; pausa por signo solo al final (spec 17)."""
+        trozos = []
+        for i, (texto, idioma) in enumerate(segmentos):
+            if i:
+                trozos.append(_silencio(40, self.sr))
+            trozos.append(self._generar(texto, idioma))
+        final = segmentos[-1][0]
+        trozos.append(_silencio(_pausa_por_signo(final, self.pausa_ms), self.sr))
+        return np.concatenate(trozos)
+
+
 def _error(ruta, que):
     return FileNotFoundError(
         f"Falta {que}: no existe «{ruta}». Instala la voz desde el panel de voz.")
@@ -243,6 +284,16 @@ def cargar_motor(cfg, dir_lector):
         log.info("Cargando Kokoro %s", voz)
         return KokoroMotor(dir_modelo, modelo, voces_bin, voz,
                            velocidad=velocidad, idioma=idioma, pausa_ms=pausa_ms)
+
+    if motor == "supertonic":
+        dir_modelo = dir_lector / "modelo" / "supertonic"
+        for rel, que in (("onnx/vector_estimator.onnx", "el modelo Supertonic"),
+                         (f"voice_styles/{voz}.json", f"la voz Supertonic «{voz}»")):
+            if not (dir_modelo / rel).is_file():
+                raise _error(dir_modelo / rel, que)
+        log.info("Cargando Supertonic %s (CPU)", voz)
+        return SupertonicMotor(dir_modelo, voz, idioma=idioma, velocidad=velocidad,
+                               pausa_ms=pausa_ms)
 
     if motor == "chatterbox":
         log.info("Cargando Chatterbox (%s)", idioma)

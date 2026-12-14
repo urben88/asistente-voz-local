@@ -1,0 +1,12 @@
+{
+  "modos": [
+    {
+      "id": "explicar-codigo",
+      "nombre": "Explicar código",
+      "entrada": "portapapeles",
+      "salida": "voz",
+      "prompt": "prompts/explicar-codigo.md",
+      "descripcion": "Copias código, dictas tu duda y el asistente te la explica en voz alta."
+    }
+  ]
+}

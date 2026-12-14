@@ -2,8 +2,8 @@
     "atajo": "ctrl+alt+r",
     "idioma": "es",
     "voces": {
-        "es": {"motor": "piper", "voz": "es_ES-davefx-medium"},
-        "en": {"motor": "piper", "voz": "en_US-lessac-high"}
+        "es": {"motor": "supertonic", "voz": "M1"},
+        "en": {"motor": "supertonic", "voz": "M1"}
     },
     "velocidad": 1.0,
     "pausa_ms": 250,

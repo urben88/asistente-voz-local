@@ -1,0 +1,8 @@
+# Asistente de voz local: Gemma 4 E2B (QAT q4_0) con contexto de 4096 tokens.
+# El instalador lo usa asi:  ollama create asistente-gemma4-e2b -f config/asistente-gemma4-e2b.Modelfile
+FROM MobiusDevelopment/gemma-4-E2B-it-qat-q4_0-gguf:latest
+TEMPLATE {{ .Prompt }}
+RENDERER gemma4
+PARSER gemma4
+PARAMETER num_ctx 4096
+PARAMETER stop <turn|>
