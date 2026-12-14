@@ -2,9 +2,16 @@
 
 Ficheros (runtime, no versionados), en ``<BASE>``:
 
-  - ``estado.json``     lo escribe el panel: ``modo``, ``lector``, ``actualizado``
+  - ``estado.json``     lo escribe el panel: ``lector``, ``actualizado`` y, del modo del
+                        asistente (spec 22), ``modo_asistente`` y ``handy_previo``; y del
+                        traductor (spec 24), ``traductor`` (True = modelo cargado,
+                        False = suelta la memoria; por defecto False)
+  - ``lector-peticion.json`` lo escribe ``modo_asistente.py`` y lo consume el lector
   - ``lector-vivo.json`` lo escribe el lector cada 2 s (aqui solo se lee)
-  - ``panel.json``      configuracion del panel (copia viva)
+  - ``panel.json``      configuracion del panel (copia viva): ``atajo``, ``handy_exe``,
+                        ``ollama_exe``, ``idioma_voz``, ``traductor_modelo`` (id del modelo
+                        NLLB elegido, por defecto ``nllb-600m``) y ``traductor_dispositivo``
+                        (``cpu`` o ``cuda``; por defecto ``cpu``, que no gasta VRAM)
   - ``lector/lector.json`` configuracion del lector (la edita el panel)
 
 ``BASE`` = ``%LOCALAPPDATA%\\asistente-voz-local`` (Windows) o
@@ -44,16 +51,17 @@ def ruta_handy_settings():
         return Path(appdata) / "com.pais.handy" / "settings_store.json"
     return Path.home() / ".local" / "share" / "com.pais.handy" / "settings_store.json"
 
-ESTADO_DEFECTO = {"lector": False}
-PANEL_DEFECTO = {"atajo": "ctrl+alt+p", "handy_exe": "", "ollama_exe": "", "idioma_voz": "es"}
+ESTADO_DEFECTO = {"lector": False, "traductor": False}
+PANEL_DEFECTO = {"atajo": "ctrl+alt+p", "handy_exe": "", "ollama_exe": "", "idioma_voz": "es",
+                 "traductor_modelo": "nllb-600m", "traductor_dispositivo": "cpu"}
 
 # Esquema de la spec 07 (R2), para cuando no hay ningun lector.json que leer
 LECTOR_DEFECTO = {
     "atajo": "ctrl+alt+r",
     "idioma": "es",
     "voces": {
-        "es": {"motor": "piper", "voz": "es_ES-davefx-medium"},
-        "en": {"motor": "piper", "voz": "en_US-lessac-high"},
+        "es": {"motor": "supertonic", "voz": "M1"},
+        "en": {"motor": "supertonic", "voz": "M1"},
     },
     "velocidad": 1.0,
     "pausa_ms": 250,
@@ -127,6 +135,24 @@ def guardar_estado(lector=None):
     datos["actualizado"] = time.time()
     _escribir_atomico(ESTADO, datos)
     return datos
+
+
+def guardar_claves(**cambios):
+    """Cambia claves sueltas de ``estado.json`` y conserva el resto (``None`` borra la clave).
+
+    Lo usa el modo del asistente (``modo_asistente``, ``handy_previo``) y el interruptor del
+    traductor (``traductor``). Devuelve False si no se pudo escribir, para que quien llama no
+    dé el cambio por hecho.
+    """
+    datos = leer_estado()
+    datos.pop("modo", None)  # restos de la version con modos alternos
+    for clave, valor in cambios.items():
+        if valor is None:
+            datos.pop(clave, None)
+        else:
+            datos[clave] = valor
+    datos["actualizado"] = time.time()
+    return _escribir_atomico(ESTADO, datos)
 
 
 # --- lector.json (el panel es su editor) ---
@@ -240,6 +266,14 @@ def leer_handy_settings():
         "prompt_resumen": _prompt_resumen(ajustes),
         "resumen_activo": bool(ajustes.get("post_process_enabled")),
     }
+
+
+def leer_handy_ajustes():
+    """El bloque ``settings`` completo de Handy, tal cual (o None). Solo lectura."""
+    datos = _leer_json(ruta_handy_settings())
+    if not datos or not isinstance(datos.get("settings"), dict):
+        return None
+    return datos["settings"]
 
 
 def _modelo_resumen(ajustes):

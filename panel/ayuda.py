@@ -26,118 +26,159 @@ ACENTO = "#f28cbb"
 BORDE = "#5a5853"
 FAMILIA = "Segoe UI" if sys.platform == "win32" else "DejaVu Sans"
 
-# clave -> (titulo, texto). Contenido cerrado: no cambiar los datos.
+# clave -> (titulo, texto). La primera frase se usa como tooltip: que sea corta.
 AYUDAS = {
     "lector": ("Lector de voz",
                "Enciende o apaga el lector.\n\n"
-               "• Encendido: queda en segundo plano con la voz cargada y responde a "
-               "Ctrl+Alt+R. Con Piper ocupa ~50-80 MB de RAM; con Kokoro, ~450 MB. "
-               "Nunca usa GPU.\n"
-               "• Apagado: el proceso se cierra y no consume nada. Al encenderlo tarda "
-               "entre 2 y 6 s en cargar la voz.\n"
-               "• El dictado (Ctrl+Alt+Espacio) funciona igual esté encendido o apagado: "
-               "son independientes."),
-    "idioma": ("Idioma",
+               "• Encendido: queda en segundo plano con la voz cargada. Lee con Ctrl+Alt+R.\n"
+               "• Apagado: se cierra y no gasta nada. Al encenderlo tarda 2-6 s en cargar la voz.\n"
+               "• Gasta RAM, nunca GPU: Supertonic ~550 MB, Kokoro ~450 MB, Piper 50-80 MB.\n"
+               "• Los puntos de color dicen cómo va: verde listo o leyendo, ámbar cargando, "
+               "gris parado.\n"
+               "• El dictado (Ctrl+Alt+Espacio) va aparte: funciona con el lector encendido o apagado."),
+    "idioma": ("Idioma de la voz",
                "Elige con qué voz se lee. No traduce: solo cambia la pronunciación.\n\n"
                "• Español: voces de España, México o Argentina.\n"
                "• English: voces de EE. UU. o Reino Unido.\n"
-               "• Cada idioma recuerda su motor y su voz. Si no hay ninguna voz de ese "
-               "idioma, el panel no cambia nada y te ofrece descargarla."),
+               "• Cada idioma recuerda su motor y su voz.\n"
+               "• Si no hay voces de ese idioma, no cambia nada y te avisa para instalarlas."),
     "motor": ("Motor de voz",
-              "Hay cuatro motores:\n\n"
-              "• Piper (recomendado para el día a día): CPU, voces de 60-110 MB, entre 20 y 37 "
-              "veces más rápido que el tiempo real. Muchos acentos.\n"
-              "• Kokoro: CPU, ~450 MB de RAM. El inglés es su punto fuerte; en español solo hay "
-              "3 voces y suena más plano. 3,6 veces más rápido que el tiempo real.\n"
-              "• Chatterbox (GPU, ~3,2 GB de VRAM): la voz más natural en español. Genera 1,3 "
-              "veces más lento de lo que habla, así que puede hacer pausas entre frases, y tarda "
-              "~20 s en cargar la primera vez.\n"
-              "• XTTS (GPU, ~1,8 GB de VRAM): 58 voces y 17 idiomas, 1,6 veces más rápido que el "
-              "tiempo real. Acento neutro tirando a latinoamericano.\n\n"
-              "En CPU: Piper/Kokoro. En GPU: Chatterbox/XTTS (comparten tarjeta con Handy y "
-              "Ollama)."),
+              "El motor es el programa que crea la voz. Hay cinco.\n\n"
+              "Van en CPU (no tocan la GPU):\n"
+              "• Supertonic (el de por defecto): natural y rápido. ~550 MB de RAM y 2-3 veces "
+              "más rápido que el tiempo real. 10 voces (M1-M5, F1-F5) que valen para español e "
+              "inglés.\n"
+              "• Piper: el más ligero. Voces de 60-110 MB, 20-37 veces más rápido que el tiempo "
+              "real y muchos acentos.\n"
+              "• Kokoro: ~450 MB de RAM. Muy bueno en inglés; en español solo hay 3 voces y "
+              "suenan más planas.\n\n"
+              "Van en GPU (más naturales, pero gastan VRAM que comparten con el dictado y la IA):\n"
+              "• XTTS (~1,8 GB): mejor calidad, 58 voces y 17 idiomas.\n"
+              "• Chatterbox (~3,2 GB): la voz más natural en español, pero genera más lento de lo "
+              "que habla y puede hacer pausas. Tarda ~20 s en cargar.\n\n"
+              "Si dudas, deja Supertonic."),
     "velocidad": ("Velocidad",
-                  "Ritmo de lectura: Lenta (0,9×), Normal (1,0×) y Rápida (1,1×). "
-                  "Cambia la duración, no el tono. Se aplica en la siguiente lectura, "
-                  "sin reiniciar nada."),
+                  "Ritmo de lectura: Lenta (0,9×), Normal (1,0×) o Rápida (1,1×).\n\n"
+                  "Cambia la duración, no el tono. Se aplica en la siguiente lectura, sin "
+                  "reiniciar nada."),
     "voz": ("Voz",
             "Voces instaladas del motor y el idioma elegidos.\n\n"
-            "• Calidad alta: la más natural (más matices y pausas), 60-110 MB.\n"
-            "• Calidad media: muy buena y más ligera, 60-75 MB.\n"
-            "• Calidad baja: solo para equipos muy justos; suena metálica.\n"
-            "• Todas leen mucho más rápido que el tiempo real: la calidad se paga en "
-            "disco, no en espera.\n"
-            "• Si una voz no aparece, descárgala con «Instalar voces…»."),
+            "• Supertonic: M1-M5 (masculinas) y F1-F5 (femeninas). Valen para español e inglés. "
+            "La recomendada lleva ★.\n"
+            "• Piper: calidad alta (la más natural, 60-110 MB), media (muy buena, más ligera) o "
+            "baja (metálica, solo para equipos muy justos).\n"
+            "• La calidad se paga en disco, no en espera: todas leen más rápido que el tiempo "
+            "real.\n"
+            "• Si una voz no aparece, descárgala con «Instalar…»."),
     "instalar": ("Instalar voces",
-                 "Descarga voces del repositorio oficial de Piper (60-110 MB cada una). "
-                 "Se guardan en la carpeta del lector y aparecen en el desplegable al "
-                 "terminar, sin reiniciar."),
-    "estado": ("Estado",
-               "• GPU: la usan Handy (dictado) y Ollama (IA); el lector nunca. Si aquí "
-               "pone «en uso», es por ellos.\n"
-               "• Lector: parado (proceso cerrado), en marcha (listo para leer) o "
-               "leyendo con la voz indicada."),
+                 "Descarga el modelo de Supertonic (~400 MB) y voces de Piper (60-110 MB cada "
+                 "una).\n\n"
+                 "Se guardan en la carpeta del lector y aparecen en el desplegable al terminar, "
+                 "sin reiniciar."),
+    "estado": ("Estado del lector",
+               "Cómo va el lector ahora mismo.\n\n"
+               "• Parado: el proceso está cerrado.\n"
+               "• Cargando: está cargando la voz.\n"
+               "• Listo: espera tu Ctrl+Alt+R.\n"
+               "• Leyendo: está hablando.\n\n"
+               "El lector nunca usa la GPU salvo con XTTS o Chatterbox."),
     "seleccion": ("Qué leer",
                   "Qué se lee al pulsar Ctrl+Alt+R.\n\n"
-                  "• Selección (recomendado): si hay texto seleccionado en la ventana con el "
-                  "foco, lee eso; si no hay nada seleccionado, lee el portapapeles.\n"
-                  "  – Primero se pregunta a la app por accesibilidad (UI Automation): sin "
-                  "tocar nada. Funciona en navegadores, editores y Office.\n"
-                  "  – En consolas clásicas (cmd/PowerShell) se lee la selección nativa del "
-                  "búfer, también sin portapapeles.\n"
-                  "  – Si la app no lo expone (o estás dentro de Escritorio remoto) se usa un "
-                  "Ctrl+C temporal y se restaura el portapapeles.\n"
+                  "• Selección (recomendado): lee el texto seleccionado; si no hay, lee el "
+                  "portapapeles.\n"
+                  "  – Primero pregunta a la app por accesibilidad, sin tocar nada. Funciona en "
+                  "navegadores, editores y Office.\n"
+                  "  – En consolas clásicas (cmd/PowerShell) lee la selección del búfer.\n"
+                  "  – Si la app no lo permite (o es Escritorio remoto), usa un Ctrl+C temporal "
+                  "y restaura el portapapeles.\n"
                   "• Portapapeles: lee siempre lo último copiado.\n"
-                  "• Aviso: en una terminal, Ctrl+C puede interrumpir el comando; ahí elige "
-                  "Portapapeles."),
+                  "• En una terminal, Ctrl+C puede interrumpir el comando: ahí elige Portapapeles."),
     "handy": ("Handy (dictado)",
-              "Handy es el programa que dicta (Ctrl+Alt+Espacio) y que ejecuta el asistente "
-              "con IA (Ctrl+Shift+Espacio).\n\n"
-              "• Este panel solo muestra si está abierto y qué modelo y atajos tiene: no lo "
-              "abre, no lo cierra y no cambia nada suyo.\n"
+              "Handy es el programa que dicta (Ctrl+Alt+Espacio) y ejecuta el asistente con IA "
+              "(Ctrl+Shift+Espacio).\n\n"
+              "• Este panel solo muestra si está abierto, su modelo y sus atajos.\n"
+              "• No lo abre, no lo cierra y no cambia nada suyo.\n"
               "• Para tocarlo: Handy → Ajustes (Modelos, Micrófono, Atajos)."),
     "handy_modelo": ("Modelo de dictado",
-                     "El modelo con el que Handy transcribe tu voz. Por defecto Whisper Turbo "
-                     "(large-v3-turbo): rápido y completo también con dictados largos.\n\n"
-                     "Se cambia en Handy → Ajustes → Modelos; aquí solo se muestra."),
+                     "El modelo con el que Handy transcribe tu voz: Whisper large-v3-turbo "
+                     "(q8_0).\n\n"
+                     "• Va en la GPU y queda siempre cargado: dictar responde al momento.\n"
+                     "• Es rápido y completo también con dictados largos.\n"
+                     "• Se cambia en Handy → Ajustes → Modelos; aquí solo se muestra."),
     "handy_atajos": ("Atajos de Handy",
-                     "Los atajos que Handy tiene configurados ahora mismo (se leen de su "
-                     "configuración).\n\n"
-                     "Si no son los que usas, cámbialos en Handy → Ajustes → Atajos."),
+                     "Los atajos que Handy tiene configurados ahora mismo.\n\n"
+                     "Se leen de su configuración. Si no son los que usas, cámbialos en "
+                     "Handy → Ajustes → Atajos."),
     "gpu": ("GPU",
-            "La GPU la usan Handy (Whisper) y Ollama (la IA). El lector con Piper o Kokoro "
-            "va en CPU y no la toca.\n\n"
-            "Los motores de voz de alta calidad (Chatterbox, XTTS) sí pueden usar la GPU: "
-            "por eso, mientras leen, la GPU aparece en uso."),
-    "resumen": ("Atajo de resumen",
-                "Es el atajo del asistente de Handy (Ctrl+Shift+Espacio).\n\n"
-                "Dictas lo que quieras resumir y, al parar, Handy transcribe y Ollama lo "
-                "procesa; el resultado se pega donde tengas el cursor y queda copiado en el "
-                "portapapeles."),
-    "resumen_que": ("Qué hace el resumen",
+            "Quién está usando la tarjeta gráfica.\n\n"
+            "• Handy (Whisper) y Ollama (la IA) usan la GPU: ~3,3 GB en total con el sistema.\n"
+            "• El lector con Supertonic, Piper o Kokoro va en CPU y no la toca: su voz vive "
+            "en RAM.\n"
+            "• XTTS y Chatterbox sí usan la GPU: mientras leen, aparecerá en uso."),
+    "resumen": ("Atajo del asistente",
+                "Es el atajo del asistente de Handy: Ctrl+Shift+Espacio.\n\n"
+                "Hablas, y al parar Handy transcribe y Ollama procesa el texto. El resultado se "
+                "pega donde tengas el cursor y queda en el portapapeles."),
+    "resumen_que": ("Qué hace el asistente",
                     "1) Grabas con Ctrl+Shift+Espacio.\n"
                     "2) Handy transcribe tu voz.\n"
-                    "3) Ollama procesa el texto con el prompt de post-procesado activo.\n"
+                    "3) La IA local (Ollama) procesa el texto con el prompt activo.\n"
                     "4) El resultado se pega en el cursor y se copia al portapapeles.\n\n"
-                    "El mismo atajo sirve para resumir, reescribir o redactar: lo que cambia "
-                    "es el prompt elegido en Handy."),
-    "resumen_modelo": ("Modelo del resumen",
-                       "Modelo de Ollama que usa Handy para resumir. Aquí ves los que tienes "
-                       "instalados y los recomendados (★).\n\n"
-                       "Al pulsar «Usar», el panel cierra Handy, cambia el modelo en su "
-                       "configuración y lo vuelve a abrir (unos segundos). Se guarda una copia "
-                       "`settings_store.json.bak-panel` por si acaso.\n\n"
-                       "Ojo con los modelos grandes (6 GB o más): con el lector en la GPU puede "
-                       "no caber y tardar más."),
-    "resumen_prompt": ("Prompt del resumen",
-                       "El prompt de post-procesado que tiene Handy activo (por ejemplo, el de "
-                       "resumen). Es lo que decide si resume, reescribe o redacta.\n\n"
+                    "El mismo atajo resume, reescribe o redacta: lo que cambia es el prompt "
+                    "elegido en Handy. Si dictas una petición («escríbeme un correo…»), la hace."),
+    "resumen_modelo": ("Modelo de IA",
+                       "El modelo de Ollama que usa el asistente. Ves los instalados y los "
+                       "recomendados (★).\n\n"
+                       "• Recomendado: asistente-gemma4-e2b (Gemma 4 E2B QAT q4_0, contexto 4096). "
+                       "Usa ~1,7 GB de VRAM.\n"
+                       "• Para que no se descargue, arranca Ollama con OLLAMA_KEEP_ALIVE=-1: así "
+                       "responde al momento.\n"
+                       "• Con «Usar», el panel cierra Handy, cambia el modelo y lo reabre (unos "
+                       "segundos). Guarda una copia settings_store.json.bak-panel.\n"
+                       "• Cuidado con los modelos de 6 GB o más: con Whisper en la GPU puede no "
+                       "caber."),
+    "resumen_prompt": ("Prompt del asistente",
+                       "El prompt de post-procesado que Handy tiene activo. Decide si resume, "
+                       "reescribe o redacta.\n\n"
                        "Se cambia en Handy → Ajustes → Post-procesado; aquí solo se muestra."),
-    "resumen_estado": ("Cómo va el resumen",
-                       "Si el post-procesado está activado en Handy, el atajo resume; si está "
-                       "desactivado, solo transcribe.\n\n"
-                       "El modelo vive en la GPU y se descarga solo tras 5 minutos sin usarlo; "
-                       "el primer resumen de una tanda tarda un poco más.")
+    "modo": ("Modo del asistente",
+             "Cómo se comporta el asistente cuando dictas.\n\n"
+             "• Libre: el de siempre. Handy pega el texto donde tengas el cursor.\n"
+             "• Explicar código: copias código, dictas tu duda («no entiendo este return») y "
+             "la IA te lo explica como un profesor, breve y sencillo. La respuesta se lee en voz "
+             "alta y no se pega; queda en el portapapeles.\n\n"
+             "• Mientras haya un modo de voz activo, TODO lo que dictes (con cualquiera de los dos "
+             "atajos) se trata como pregunta de ese modo. Vuelve a Libre para dictar y pegar.\n"
+             "• Cambiar de modo cierra Handy unos segundos y cambia 4 ajustes suyos; al volver a "
+             "Libre se devuelven tal cual estaban. Si algo falla, Handy se queda como estaba.\n"
+             "• Avisos: «Copia primero el código» si el portapapeles está vacío; el motivo si "
+             "Ollama no responde; y «Lector apagado…» si el lector está apagado (la respuesta "
+             "queda en el portapapeles)."),
+    "resumen_estado": ("Estado del asistente",
+                       "Si el post-procesado está activado en Handy, el atajo usa la IA; si no, "
+                       "solo transcribe.\n\n"
+                       "• Reparto de GPU: Whisper + Gemma + sistema ≈ 3,3 GB. La voz del lector "
+                       "va en RAM.\n"
+                       "• Si el modelo no se mantiene cargado, se descarga a los 5 minutos y el "
+                       "primer uso tarda un poco más."),
+    "traduccion": ("Traducción",
+                    "Traduce entre inglés y español con un modelo local (NLLB-200): no manda "
+                    "nada a internet.\n\n"
+                    "• «Abrir traductor» abre la pestaña: escribís o pegáis la frase, Intro "
+                    "traduce y Esc cierra. Debajo, la frase se puede tocar palabra por palabra "
+                    "(categoría, tiempo verbal, función) y aparece una explicación.\n"
+                    "• Ctrl+Alt+T trae lo que tengas seleccionado en cualquier aplicación (si "
+                    "no hay selección, el portapapeles) y lo traduce ya.\n"
+                    "• Corre en CPU: ~600 MB de RAM y 0 VRAM, así que no compite con el "
+                    "dictado ni con el asistente. La GPU es opcional (panel.json).\n"
+                    "• Dos modelos: 600M (ligero, el de por defecto) y 1.3B (más fino, tarda "
+                    "el doble). El que falte se baja al elegirlo en el desplegable, con "
+                    "progreso; el 600M son ~630 MB.\n"
+                    "• Encendido deja el modelo cargado (abrir la pestaña es instantáneo); "
+                    "apagado libera su memoria.\n"
+                    "• El análisis de la frase es gramática determinística (spaCy), no un "
+                    "modelo generativo: sale al instante y no inventa.\n"
+                    "• Licencia del modelo: CC-BY-NC-4.0. Para uso personal sí; comercial no."),
 }
 
 _TOOLTIPS = []
@@ -289,7 +330,7 @@ def mostrar_ayuda(raiz, clave):
         _AYUDAS_ABIERTAS[clave] = ventana
         ventana.title(f"Ayuda · {titulo}")
         ventana.configure(bg=FONDO)
-        ventana.geometry(f"{round(520 * escala)}x{round(360 * escala)}")
+        ventana.geometry(f"{round(540 * escala)}x{round(300 * escala)}")
         ventana.resizable(False, False)
         try:
             ventana.transient(raiz)
@@ -298,15 +339,22 @@ def mostrar_ayuda(raiz, clave):
 
         tk.Label(ventana, text=titulo, bg=FONDO, fg=ACENTO,
                  font=(FAMILIA, 14, "bold")).pack(
-                     anchor="w", padx=_px(raiz, 18), pady=(_px(raiz, 16), _px(raiz, 8)))
+                     anchor="w", padx=_px(raiz, 20), pady=(_px(raiz, 16), _px(raiz, 4)))
+        tk.Frame(ventana, bg=BORDE, height=1).pack(fill="x", padx=_px(raiz, 20))
         tk.Label(ventana, text=texto, bg=FONDO, fg=TEXTO, justify="left", anchor="w",
-                 font=(FAMILIA, 10), wraplength=_px(raiz, 484)).pack(
-                     fill="x", padx=_px(raiz, 18))
+                 font=(FAMILIA, 10), wraplength=_px(raiz, 496)).pack(
+                     fill="x", padx=_px(raiz, 20), pady=(_px(raiz, 10), 0))
         boton = tk.Button(ventana, text="Cerrar", command=ventana.destroy, bg=TARJETA,
                           fg=TEXTO, activebackground=ACENTO, activeforeground=FONDO,
                           relief="flat", bd=0, highlightthickness=0, cursor="hand2",
                           font=(FAMILIA, 9), padx=_px(raiz, 10), pady=_px(raiz, 4))
         boton.pack(side="bottom", pady=_px(raiz, 14))
+        try:  # alto a medida del texto
+            ventana.update_idletasks()
+            alto = min(ventana.winfo_reqheight() + _px(raiz, 8), _px(raiz, 640))
+            ventana.geometry(f"{round(540 * escala)}x{alto}")
+        except tk.TclError:
+            pass
 
         def _olvidar(_evento=None):
             if _AYUDAS_ABIERTAS.get(clave) is ventana:
@@ -369,7 +417,8 @@ def _contenido_guia(t):
 
     _insertar(t, "La respuesta rápida\n", ("h2",))
     for linea in (
-        "Más natural: Chatterbox (GPU; acepta pausas entre frases).",
+        "Para empezar: Supertonic M1 (por defecto). Natural, rápida y sin GPU.",
+        "Más natural en español: Chatterbox (GPU; puede hacer pausas entre frases).",
         "Mejor equilibrio calidad/velocidad: es_MX-claude-high (Piper).",
         "Mejor español de España: es_ES-sharvard-medium.",
         "Más ligera y rápida: es_ES-davefx-medium (español) y en_US-amy-medium (inglés).",
@@ -381,8 +430,10 @@ def _contenido_guia(t):
 
     _insertar(t, "Motores: rápido o natural\n", ("h2",))
     for linea in (
+        "Supertonic — CPU · ~550 MB de RAM · 2-3× · 10 voces (M1-M5, F1-F5) para español e "
+        "inglés; no usa GPU. La opción por defecto.",
         "Piper — CPU · 20-37× más rápido que el tiempo real · 60-110 MB por voz · "
-        "el recomendado para leer a diario.",
+        "la más ligera y con más acentos.",
         "Kokoro — CPU · ~450 MB de RAM · 3,6× · inglés muy bueno, español flojo.",
         "Chatterbox — GPU 3,2 GB · 1,3× (genera más lento de lo que habla) · la más natural; "
         "puede hacer pausas y tarda ~20 s en cargar.",

@@ -3,6 +3,8 @@
 Piper se instala con ``python -m piper.download_voices`` usando el interprete del
 venv del lector; las voces quedan en ``<dir_lector>/voces/piper/<voz>.onnx``.
 Kokoro son voces del bin curado (no se descargan: vienen con el modelo).
+Supertonic (spec 18) descarga su modelo (~400 MB) con ``lector/tts_supertonic.py``;
+sus 10 voces (M1-M5, F1-F5) hablan los 31 idiomas.
 """
 
 import logging
@@ -86,6 +88,19 @@ KOKORO = {
     "en": ["af_heart", "am_michael", "af_bella", "am_onyx"],
 }
 
+# Supertonic 3 (CPU, sin VRAM): las 10 voces sirven para todos los idiomas.
+SUPERTONIC = ["M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5"]
+
+ENTRADA_SUPERTONIC = {
+    "id": "supertonic", "idioma": "", "mb": 400,
+    "descripcion": "Supertonic 3 · CPU, sin GPU · 10 voces, español e inglés",
+}
+
+INFO_SUPERTONIC = {
+    "calidad": "alta", "ram_mb": 550, "rtf": "2-3×",
+    "nota": "CPU, sin VRAM: deja la GPU libre. Una voz para todos los idiomas.",
+}
+
 # Motores de alta calidad (GPU). Sus voces van con el motor (no se descargan aparte).
 VOCES_CALIDAD = {
     "es": {
@@ -122,6 +137,7 @@ RECOMENDADAS = {
     "xtts": {"es": "Luis Moray", "en": "Claribel Dervla"},
     "chatterbox": {"es": "por defecto", "en": "por defecto"},
     "kokoro": {"es": "em_alex", "en": "af_heart"},
+    "supertonic": {"es": "M1", "en": "M1"},
 }
 
 # Motor recomendado segun haya GPU o no, con el motivo que se muestra en el panel
@@ -133,11 +149,24 @@ RECOMENDACION_MOTOR = {
     "chatterbox": ("Chatterbox", "la voz más natural, pero deja la GPU sin memoria: el dictado "
                                  "puede ir lento."),
     "kokoro": ("Kokoro", "alternativa en CPU; su punto fuerte es el inglés."),
+    "supertonic": ("Supertonic", "natural y sin usar la GPU (CPU, ~550 MB de RAM): deja "
+                                 "la tarjeta libre para el dictado y la IA."),
 }
 
 
+def supertonic_instalado(dir_lector, voz="M1"):
+    """True si el modelo Supertonic (y la voz) están completos en ``modelo/supertonic``."""
+    # Solo comprueba que existan los ficheros (el Python del panel puede no tener numpy)
+    base = Path(dir_lector) / "modelo" / "supertonic"
+    necesarios = ("duration_predictor.onnx", "text_encoder.onnx", "vector_estimator.onnx",
+                  "vocoder.onnx", "tts.json", "unicode_indexer.json")
+    return (all((base / "onnx" / n).is_file() for n in necesarios)
+            and (base / "voice_styles" / f"{voz}.json").is_file())
+
+
 def motor_recomendado(hay_gpu=True):
-    return "xtts" if hay_gpu else "piper"
+    # Supertonic va en CPU: es la recomendacion con o sin GPU (spec 18)
+    return "supertonic"
 
 
 def recomendada(motor, idioma):
@@ -151,7 +180,7 @@ def etiqueta_voz(nombre, motor, idioma):
 
 def catalogo(idioma):
     """Entradas curadas del idioma (copia, para que la UI no lo modifique)."""
-    return [dict(v) for v in CATALOGO.get(idioma, [])]
+    return [dict(ENTRADA_SUPERTONIC)] + [dict(v) for v in CATALOGO.get(idioma, [])]
 
 
 def voces_kokoro(idioma):
@@ -171,6 +200,8 @@ def instaladas(dir_lector, motor, idioma):
     motor = (motor or "piper").lower()
     if motor == "kokoro":
         return voces_kokoro(idioma)
+    if motor == "supertonic":
+        return list(SUPERTONIC) if supertonic_instalado(dir_lector) else []
     if motor in INFO_CALIDAD:
         return voces_calidad(idioma, motor)
     carpeta = _dir_piper(dir_lector)
@@ -182,6 +213,8 @@ def instaladas(dir_lector, motor, idioma):
 
 
 def tamano_mb_instalada(voz, dir_lector):
+    if voz == "supertonic":
+        return ENTRADA_SUPERTONIC["mb"] if supertonic_instalado(dir_lector) else None
     ruta = _dir_piper(dir_lector) / f"{voz}.onnx"
     try:
         return round(ruta.stat().st_size / 1_000_000, 1)
@@ -198,6 +231,8 @@ def descargar(voz, dir_lector, progreso=None):
     python = control.python_venv()
     if not Path(python).is_file():
         return False, f"No encuentro el Python del lector en {python}"
+    if voz == "supertonic":
+        return _descargar_supertonic(python, dir_lector, avisar)
     destino = _dir_piper(dir_lector)
     try:
         destino.mkdir(parents=True, exist_ok=True)
@@ -222,3 +257,26 @@ def descargar(voz, dir_lector, progreso=None):
         log.warning("Descarga de %s fallida: %s", voz, detalle)
         return False, f"No se pudo descargar {voz}: {detalle}"
     return True, f"{voz} instalada"
+
+
+def _descargar_supertonic(python, dir_lector, avisar):
+    """Baja el modelo Supertonic (~400 MB, con sha256) con el Python del lector."""
+    script = Path(dir_lector) / "tts_supertonic.py"
+    if not script.is_file():
+        return False, f"No encuentro {script}"
+    avisar("Descargando Supertonic (~400 MB)… si tarda, sigue en segundo plano")
+    cmd = [str(python), "-I", str(script), "--descargar",
+           str(Path(dir_lector) / "modelo" / "supertonic")]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
+                           timeout=1800, creationflags=control.CREATE_NO_WINDOW if control.ES_WINDOWS else 0,
+                           stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as e:
+        log.warning("Fallo descargando Supertonic: %s", e)
+        return False, f"No se pudo descargar Supertonic: {e}"
+    if r.returncode != 0 or not supertonic_instalado(dir_lector):
+        detalle = (r.stderr or r.stdout or "").strip().splitlines()
+        detalle = detalle[-1] if detalle else f"codigo {r.returncode}"
+        log.warning("Descarga de Supertonic fallida: %s", detalle)
+        return False, f"No se pudo descargar Supertonic: {detalle}"
+    return True, "Supertonic instalado"

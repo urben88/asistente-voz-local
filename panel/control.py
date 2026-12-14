@@ -8,6 +8,7 @@ externos van con timeout y las acciones lentas se llaman desde hilos del panel.
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -18,6 +19,13 @@ try:
     from . import estado
 except ImportError:  # ejecutado como script suelto desde panel/
     import estado
+
+# modos.py vive en lector/ (lo comparten el panel, el lector y modo_asistente.py); se anade al final
+# de sys.path para no tapar nada del panel. Misma disposicion instalada y en el repo.
+_LECTOR = Path(__file__).resolve().parent.parent / "lector"
+if str(_LECTOR) not in sys.path:
+    sys.path.append(str(_LECTOR))
+import modos  # noqa: E402
 
 log = logging.getLogger("panel.control")
 
@@ -240,54 +248,120 @@ def arrancar_handy():
         return Resultado(False, f"No se pudo abrir Handy: {e}")
 
 
-def cambiar_modelo_resumen(modelo):
-    """Pone ``modelo`` como modelo de post-procesado de Handy (resumen/asistente).
+def _cambiar_ajuste_handy(aplicar, comprobar, descripcion):
+    """Edita ``settings`` de Handy con Handy cerrado y lo reabre si estaba abierto.
 
-    Handy reescribe su configuración al salir, así que se cierra antes de editar y se
-    vuelve a abrir después. Se deja una copia ``.bak-panel`` y se verifica el cambio.
+    ``aplicar(ajustes)`` modifica el dict y devuelve el valor anterior; ``comprobar(ajustes)``
+    dice si el cambio quedo guardado. Handy reescribe su configuración al salir, por eso se
+    cierra antes de editar. Se deja una copia ``.bak-panel`` y se verifica el cambio.
+    Devuelve ``(Resultado, anterior)``.
     """
+    ruta = Path(estado.ruta_handy_settings())
+    if not ruta.is_file():
+        return Resultado(False, f"No encuentro la configuración de Handy en {ruta}"), None
+
+    estaba_abierto = handy_en_marcha()
+    cerrado = parar_handy()
+    if not cerrado.ok:
+        return cerrado, None
+
+    try:
+        respaldo = Path(str(ruta) + ".bak-panel")
+        respaldo.write_text(ruta.read_text(encoding="utf-8"), encoding="utf-8")
+        datos = json.loads(ruta.read_text(encoding="utf-8"))
+        anterior = aplicar(datos.setdefault("settings", {}))
+        tmp = Path(str(ruta) + ".tmp")
+        tmp.write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, ruta)
+
+        guardado = json.loads(ruta.read_text(encoding="utf-8"))
+        if not comprobar(guardado.get("settings", {})):
+            raise ValueError("la configuración no se ha guardado")
+    except Exception as e:
+        log.exception("No se pudo cambiar %s", descripcion)
+        if estaba_abierto:
+            arrancar_handy()
+        return Resultado(False, f"No se pudo cambiar {descripcion}: {e}"), None
+
+    if estaba_abierto:
+        abierto = arrancar_handy()
+        if not abierto.ok:
+            return Resultado(False, f"Guardado, pero no pude abrir Handy: {abierto.mensaje}"), anterior
+    return Resultado(True), anterior
+
+
+def cambiar_modelo_resumen(modelo):
+    """Pone ``modelo`` como modelo de post-procesado de Handy (resumen/asistente)."""
     modelo = (modelo or "").strip()
     if not modelo:
         return Resultado(False, "Elige un modelo")
     if SIMULAR:
         return Resultado(True, f"Modelo de resumen: {modelo} (simulado)")
 
-    ruta = Path(estado.ruta_handy_settings())
-    if not ruta.is_file():
-        return Resultado(False, f"No encuentro la configuración de Handy en {ruta}")
+    proveedor = {"id": "custom"}
 
-    cerrado = parar_handy()
-    if not cerrado.ok:
-        return cerrado
-
-    try:
-        respaldo = Path(str(ruta) + ".bak-panel")
-        respaldo.write_text(ruta.read_text(encoding="utf-8"), encoding="utf-8")
-        datos = json.loads(ruta.read_text(encoding="utf-8"))
-        ajustes = datos.setdefault("settings", {})
-        proveedor = str(ajustes.get("post_process_provider_id") or "custom")
+    def aplicar(ajustes):
+        proveedor["id"] = str(ajustes.get("post_process_provider_id") or "custom")
         modelos = ajustes.get("post_process_models")
         if not isinstance(modelos, dict):
             modelos = {}
             ajustes["post_process_models"] = modelos
-        anterior = modelos.get(proveedor) or "ninguno"
-        modelos[proveedor] = modelo
-        tmp = Path(str(ruta) + ".tmp")
-        tmp.write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, ruta)
+        anterior = modelos.get(proveedor["id"]) or "ninguno"
+        modelos[proveedor["id"]] = modelo
+        return anterior
 
-        guardado = json.loads(ruta.read_text(encoding="utf-8"))
-        if (guardado.get("settings", {}).get("post_process_models") or {}).get(proveedor) != modelo:
-            raise ValueError("la configuración no se ha guardado")
-    except Exception as e:
-        log.exception("No se pudo cambiar el modelo de resumen")
-        arrancar_handy()
-        return Resultado(False, f"No se pudo cambiar el modelo: {e}")
+    def comprobar(ajustes):
+        return (ajustes.get("post_process_models") or {}).get(proveedor["id"]) == modelo
 
-    abierto = arrancar_handy()
-    if not abierto.ok:
-        return Resultado(False, f"Modelo guardado, pero no pude abrir Handy: {abierto.mensaje}")
-    return Resultado(True, f"Resumen con {modelo} (antes: {anterior}). Handy reiniciado.")
+    r, anterior = _cambiar_ajuste_handy(aplicar, comprobar, "el modelo de resumen")
+    if not r.ok:
+        return r
+    return Resultado(True, f"Resumen con {modelo} (antes: {anterior}).")
+
+
+# --- Dictado: modelos de Whisper de Handy ---
+
+# Fichero de los modelos que trae Handy -> su id en settings_store.json
+_ID_INCORPORADOS = {"ggml-large-v3-turbo": "turbo", "ggml-large-v3": "large-v3",
+                    "ggml-small": "small"}
+
+
+def carpeta_modelos_handy():
+    return Path(estado.ruta_handy_settings()).parent / "models"
+
+
+def modelos_whisper():
+    """Modelos de dictado descargados en Handy: [{"id", "nombre", "mb"}]."""
+    if SIMULAR:
+        return []
+    modelos = []
+    try:
+        for f in sorted(carpeta_modelos_handy().glob("*.bin")):
+            modelos.append({"id": _ID_INCORPORADOS.get(f.stem, f.stem), "nombre": f.stem,
+                            "mb": int(f.stat().st_size / (1024 * 1024))})
+    except OSError:
+        log.exception("No se pudo leer la carpeta de modelos de Handy")
+    return modelos
+
+
+def cambiar_modelo_dictado(modelo_id):
+    """Pone ``modelo_id`` como modelo de dictado de Handy (``selected_model``)."""
+    modelo_id = (modelo_id or "").strip()
+    if not modelo_id:
+        return Resultado(False, "Elige un modelo")
+    if SIMULAR:
+        return Resultado(True, f"Modelo de dictado: {modelo_id} (simulado)")
+
+    def aplicar(ajustes):
+        anterior = ajustes.get("selected_model") or "ninguno"
+        ajustes["selected_model"] = modelo_id
+        return anterior
+
+    r, anterior = _cambiar_ajuste_handy(
+        aplicar, lambda a: a.get("selected_model") == modelo_id, "el modelo de dictado")
+    if not r.ok:
+        return r
+    return Resultado(True, f"Dictado con {modelo_id} (antes: {anterior}).")
 
 
 def _ollama_exe():
@@ -301,6 +375,141 @@ def _ollama_exe():
         if ruta and Path(ruta).is_file():
             return Path(ruta)
     return None
+
+
+# --- Modos del asistente (spec 22): catalogo y ajustes de Handy ---
+
+def modos_disponibles():
+    """Modos del catalogo (``config/modos.json``), «Libre» el primero."""
+    return modos.cargar_catalogo(estado.BASE)
+
+
+def modo_activo():
+    """El modo guardado en estado.json (Libre si no hay, o si ya no existe en el catalogo)."""
+    catalogo = modos_disponibles()
+    guardado = estado.leer_estado().get(modos.CLAVE_MODO)
+    return modos.modo_por_id(catalogo, guardado) or catalogo[0]
+
+
+def _libre_por_defecto():
+    """Valores de Handy de «Libre» si se perdieron los guardados: los del config del repo."""
+    base = {"paste_method": "ctrl_v", "external_script_path": None,
+            "clipboard_handling": "copy_to_clipboard"}
+    repo = estado._leer_json(estado.REPO_CONFIG / "handy-settings.json") or {}
+    prompt = (repo.get("settings") or {}).get("post_process_selected_prompt_id")
+    if prompt:
+        base["post_process_selected_prompt_id"] = prompt
+    return base
+
+
+def comprobar_modo():
+    """¿Handy coincide con el modo guardado? ``Resultado``; ok=False con el motivo si no."""
+    ajustes = estado.leer_handy_ajustes()
+    if ajustes is None:
+        return Resultado(True)  # sin Handy configurado no hay nada que comparar
+    guardado = estado.leer_estado().get(modos.CLAVE_MODO) or modos.ID_LIBRE
+    activo = modos.modo_por_id(modos_disponibles(), guardado)
+    if activo is None:
+        return Resultado(False, f"El modo «{guardado}» ya no está en el catálogo: elige otro.")
+    lanzador = modos.ruta_lanzador(estado.BASE)
+    if modos.handy_coincide(ajustes, activo, lanzador):
+        return Resultado(True)
+    if modos.es_modo_voz(activo):
+        return Resultado(False, f"Handy no está configurado para «{activo['nombre']}» "
+                                "(¿se ha reinstalado o restablecido?). Vuelve a elegir el modo.")
+    return Resultado(False, "Handy sigue enviando el dictado al modo de voz. "
+                            "Elige «Libre» otra vez para dejarlo como estaba.")
+
+
+def _handy_como_estaba(originales):
+    """Si un cambio fallido dejó las cuatro claves distintas, las devuelve a ``originales``."""
+    actuales = estado.leer_handy_ajustes()
+    if actuales is None or modos.extraer_previo(actuales) == originales:
+        return True
+    r, _ = _cambiar_ajuste_handy(lambda a: modos.restaurar(a, originales),
+                                 lambda a: modos.extraer_previo(a) == originales,
+                                 "los ajustes de Handy")
+    return r.ok
+
+
+def cambiar_modo(modo_id):
+    """Pone ``modo_id`` como modo del asistente y deja Handy acorde. Devuelve ``Resultado``.
+
+    Un modo de voz hace que Handy lance el lanzador con la duda dictada en vez de pegar:
+    cambia ``paste_method``, ``external_script_path``, ``clipboard_handling`` y el prompt
+    activo. Lo anterior se guarda en estado.json (antes de tocar Handy) y se devuelve al
+    volver a Libre. Si algo falla, Handy se queda como estaba y se dice.
+    """
+    nuevo = modos.modo_por_id(modos_disponibles(), (modo_id or "").strip())
+    if nuevo is None:
+        return Resultado(False, "Ese modo no existe en el catálogo")
+    actuales = estado.leer_handy_ajustes()
+    if actuales is None:
+        return Resultado(False, f"No encuentro la configuración de Handy en {estado.ruta_handy_settings()}")
+
+    datos = estado.leer_estado()
+    guardado = datos.get(modos.CLAVE_MODO) or modos.ID_LIBRE
+    previo_guardado = datos.get(modos.CLAVE_PREVIO)
+    previo_guardado = previo_guardado if isinstance(previo_guardado, dict) else None
+    lanzador = modos.ruta_lanzador(estado.BASE)
+    en_voz = modos.apunta_al_lanzador(actuales, lanzador)
+
+    if modos.es_modo_voz(nuevo):
+        return _entrar_voz(nuevo, guardado, actuales, previo_guardado, en_voz, lanzador)
+    return _volver_libre(nuevo, guardado, actuales, previo_guardado, en_voz)
+
+
+def _entrar_voz(nuevo, guardado, actuales, previo_guardado, en_voz, lanzador):
+    if not Path(lanzador).is_file():
+        return Resultado(False, f"Falta el lanzador del modo ({lanzador}): ejecuta el instalador.")
+    if not modos.tiene_prompt(actuales):
+        return Resultado(False, f"Handy no tiene el prompt «{modos.PROMPT_LIMPIEZA}»: no se cambia nada.")
+    coincide = modos.handy_coincide(actuales, nuevo, lanzador)
+    if coincide and guardado == nuevo["id"]:
+        return Resultado(True, f"Modo «{nuevo['nombre']}» ya activo.")
+
+    # Lo de antes se guarda UNA vez, al salir de Libre: cambiar de un modo de voz a otro no lo pisa
+    previo = previo_guardado if (en_voz and previo_guardado) else (
+        _libre_por_defecto() if en_voz else modos.extraer_previo(actuales))
+    originales = modos.extraer_previo(actuales)
+    if not estado.guardar_claves(**{modos.CLAVE_PREVIO: previo}):
+        return Resultado(False, "No se pudo guardar el estado del panel: Handy sigue como estaba.")
+
+    if not coincide:
+        r, _ = _cambiar_ajuste_handy(
+            lambda a: modos.aplicar_voz(a, lanzador),
+            lambda a: modos.handy_coincide(a, nuevo, lanzador),
+            "el modo del asistente")
+        if not r.ok:
+            _handy_como_estaba(originales)
+            estado.guardar_claves(**{modos.CLAVE_PREVIO: previo_guardado})
+            return Resultado(False, r.mensaje + " Handy sigue como estaba.")
+        aviso = r.mensaje
+    else:
+        aviso = ""
+    if not estado.guardar_claves(**{modos.CLAVE_MODO: nuevo["id"]}):
+        _handy_como_estaba(originales)
+        estado.guardar_claves(**{modos.CLAVE_PREVIO: previo_guardado})
+        return Resultado(False, "No se pudo guardar el modo: Handy se ha dejado como estaba.")
+    return Resultado(True, aviso or f"Modo «{nuevo['nombre']}»: lo dictado se lee en voz alta, no se pega.")
+
+
+def _volver_libre(nuevo, guardado, actuales, previo_guardado, en_voz):
+    if guardado == nuevo["id"] and not en_voz:
+        return Resultado(True, f"Modo «{nuevo['nombre']}» ya activo.")
+    if en_voz:
+        previo = previo_guardado or _libre_por_defecto()
+        originales = modos.extraer_previo(actuales)
+        r, _ = _cambiar_ajuste_handy(
+            lambda a: modos.restaurar(a, previo),
+            lambda a: modos.extraer_previo(a) == {k: previo[k] for k in modos.CLAVES_HANDY if k in previo},
+            "el modo del asistente")
+        if not r.ok:
+            _handy_como_estaba(originales)
+            return Resultado(False, r.mensaje + " Handy sigue como estaba.")
+    if not estado.guardar_claves(**{modos.CLAVE_MODO: nuevo["id"], modos.CLAVE_PREVIO: None}):
+        return Resultado(False, "Handy está como antes, pero no se pudo guardar el modo.")
+    return Resultado(True, f"Modo «{nuevo['nombre']}»: Handy pega como siempre.")
 
 
 def ollama_en_uso():
@@ -334,10 +543,7 @@ def ollama_en_uso():
 
 
 def parar_ollama():
-    """Ya no se usa: los atajos de dictado y lectura conviven, no se apaga Ollama.
-
-    Se deja por si algun dia hace falta un boton explicito de «liberar GPU».
-    """
+    """Descarga de la memoria los modelos de Ollama (``ollama stop``). Devuelve cuántos."""
     if SIMULAR:
         return 0
     exe = _ollama_exe()
@@ -355,6 +561,80 @@ def parar_ollama():
 
 def gpu_libre():
     return not handy_en_marcha() and not ollama_en_uso()
+
+
+def ollama_cargados():
+    """Modelos cargados con su tamaño en memoria: [{"nombre", "mb"}] (de ``ollama ps``)."""
+    if SIMULAR:
+        return []
+    exe = _ollama_exe()
+    if exe is None:
+        return []
+    r = _run([str(exe), "ps"], timeout=10)
+    if r is None or r.returncode != 0:
+        return []
+    cargados = []
+    for linea in r.stdout.splitlines()[1:]:
+        partes = linea.split()
+        if not partes:
+            continue
+        mb = 0
+        m = re.search(r"(\d+(?:[.,]\d+)?)\s*(GB|MB)", linea, re.IGNORECASE)
+        if m:
+            valor = float(m.group(1).replace(",", "."))
+            mb = int(valor * 1024) if m.group(2).upper() == "GB" else int(valor)
+        cargados.append({"nombre": partes[0], "mb": mb})
+    return cargados
+
+
+def precargar_ollama(modelo):
+    """Carga ``modelo`` en memoria y lo deja fijo (keep_alive -1), sin generar texto."""
+    modelo = (modelo or "").strip()
+    if not modelo:
+        return Resultado(False, "No hay modelo de IA elegido")
+    if SIMULAR:
+        return Resultado(True, f"{modelo} cargado (simulado)")
+    import urllib.error
+    import urllib.request
+    peticion = urllib.request.Request(
+        "http://127.0.0.1:11434/api/generate",
+        data=json.dumps({"model": modelo, "keep_alive": -1}).encode("utf-8"),
+        headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(peticion, timeout=180) as r:
+            r.read()
+        return Resultado(True, f"{modelo} cargado en memoria")
+    except urllib.error.HTTPError as e:
+        return Resultado(False, f"Ollama no pudo cargar {modelo} (error {e.code})")
+    except (OSError, ValueError) as e:
+        return Resultado(False, f"Ollama no responde: {e}")
+
+
+def liberar_vram():
+    """Descarga los modelos de Ollama y cierra Handy (el lector lo decide el panel)."""
+    descargados = parar_ollama()
+    handy = parar_handy()
+    return Resultado(handy.ok, f"Ollama: {descargados} modelo(s) descargado(s). {handy.mensaje}")
+
+
+def vram_gpu():
+    """(usada_mb, total_mb) de la primera GPU NVIDIA, o None si no se puede leer."""
+    if SIMULAR:
+        return None
+    exe = shutil.which("nvidia-smi")
+    if not exe and ES_WINDOWS:
+        exe = str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "nvidia-smi.exe")
+    if not exe:
+        return None
+    r = _run([exe, "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],
+             timeout=8)
+    if r is None or r.returncode != 0:
+        return None
+    try:
+        usada, total = (int(x) for x in r.stdout.splitlines()[0].split(","))
+        return usada, total
+    except (ValueError, IndexError):
+        return None
 
 
 # --- Proceso del lector ---
@@ -472,3 +752,112 @@ def apagar_lector():
     if any(_vivo(pid) for pid in pids):
         return Resultado(False, "No consigo cerrar el lector")
     return Resultado(True, "Lector cerrado a la fuerza")
+
+
+# --- Traductor (spec 24) ---
+
+# Los modelos viven en ``<BASE>/traductor/<id>`` (los baja ``lector/traductor.py``)
+
+def _modulos_traductor():
+    """(motor, analisis, explicar, error) de la pestaña del traductor.
+
+    ``ventana_traductor`` deja la carpeta del lector en ``sys.path`` una sola vez; aquí no
+    se repite ese baile. Importar el motor no carga ningún modelo: eso pasa al traducir.
+    """
+    try:
+        try:
+            from . import ventana_traductor
+        except ImportError:  # ejecutado como script suelto desde panel/
+            import ventana_traductor
+        return ventana_traductor._importar_motores()
+    except Exception as e:
+        log.exception("No se pudieron importar los módulos del traductor")
+        return None, None, None, f"No se pudo cargar el traductor: {e}"
+
+
+def _dispositivo_traductor():
+    """``cpu`` (por defecto: no gasta VRAM) o ``cuda``, según ``panel.json``."""
+    dispositivo = str(estado.cargar_panel_json().get("traductor_dispositivo") or "cpu").lower()
+    return "cuda" if dispositivo == "cuda" else "cpu"
+
+
+def modelos_traductor():
+    """Catálogo del traductor: [{"id", "nombre", "mb", "instalado"}].
+
+    ``instalado`` son los MB del ``model.bin`` ya descargado, o None si falta. Sin los
+    módulos del lector devuelve [] (el panel lo dice en la fila, no falla).
+    """
+    motor, _analisis, _explicar, error = _modulos_traductor()
+    if motor is None:
+        log.info("Traductor no disponible: %s", error)
+        return []
+    try:
+        return [{"id": modelo["id"], "nombre": modelo["nombre"], "mb": modelo.get("mb", 0),
+                 "instalado": motor.instalado(estado.BASE, modelo["id"])}
+                for modelo in motor.modelos()]
+    except Exception:
+        log.exception("No se pudo leer el catálogo del traductor")
+        return []
+
+
+def traductor_listo(ident=None):
+    """Carga el modelo en este proceso y lo deja caliente (abrir la pestaña es instantáneo).
+
+    ``ident`` es el id del catálogo (por defecto, el de ``panel.json``). Nunca lanza.
+    """
+    motor, _analisis, _explicar, error = _modulos_traductor()
+    if motor is None:
+        return Resultado(False, error or "No encuentro los módulos del traductor")
+    ident = ident or estado.cargar_panel_json().get("traductor_modelo") \
+        or motor.modelo_por_defecto()
+    modelo = motor.modelo_por_id(ident)
+    if modelo is None:
+        return Resultado(False, f"No conozco el modelo {ident}")
+    if SIMULAR:
+        return Resultado(True, f"{modelo['nombre']} preparado (simulado)")
+    if motor.instalado(estado.BASE, ident) is None:
+        return Resultado(False, f"Falta {modelo['nombre']}: descárgalo en el desplegable "
+                                "de Traducción del panel")
+    dispositivo = _dispositivo_traductor()
+    try:
+        caliente = motor.asistente(estado.BASE, ident, dispositivo)
+        caliente.cargar()
+    except Exception as e:  # ErrorTraductor y cualquier fallo de librería
+        log.warning("No se pudo preparar el traductor: %s", e)
+        return Resultado(False, f"No se pudo cargar el traductor: {e}")
+    mensaje = f"{modelo['nombre']} listo en {'GPU' if dispositivo == 'cuda' else 'CPU'}"
+    if getattr(caliente, "motivo", ""):
+        mensaje += f" ({caliente.motivo})"
+    return Resultado(True, mensaje)
+
+
+def descargar_traductor(ident, progreso=None):
+    """Baja un modelo NLLB con el Python del entorno del lector (patrón de ``voces.py``).
+
+    ``progreso(texto)`` se llama desde el hilo que descarga: el panel lo pasa a la UI.
+    """
+    motor, _analisis, _explicar, error = _modulos_traductor()
+    if motor is None:
+        return Resultado(False, error or "No encuentro los módulos del traductor")
+    modelo = motor.modelo_por_id(ident)
+    if modelo is None:
+        return Resultado(False, f"No conozco el modelo {ident}")
+    if SIMULAR:
+        return Resultado(True, f"{modelo['nombre']} descargado (simulado)")
+    ok, mensaje = motor.descargar(ident, estado.BASE, progreso, python=python_venv())
+    return Resultado(ok, mensaje)
+
+
+def olvidar_traductor():
+    """Suelta el modelo cargado (interruptor apagado: deja de ocupar memoria)."""
+    motor, _analisis, _explicar, error = _modulos_traductor()
+    if motor is None:
+        return Resultado(False, error or "No encuentro los módulos del traductor")
+    try:
+        motor.olvidar()
+    except Exception:
+        log.exception("No se pudo soltar el motor del traductor")
+        return Resultado(False, "No se pudo liberar el modelo de traducción")
+    if SIMULAR:
+        return Resultado(True, "Traducción apagada (simulado)")
+    return Resultado(True, "Traducción apagada: el modelo ya no ocupa memoria")
